@@ -371,7 +371,7 @@ Workflow `fairness-gate` runs on push, pull request, and **workflow_dispatch** (
 | Unit tests | `pytest ml/tests warehouse/tests` (runs with real data, so the real-file tests run too) |
 | Ingest HMDA | prints the row funnel |
 | Champion vs challenger + fairness gate | `python -m ml.compare --dataset hmda [--champion X]`; exit code = champion's gate |
-| Load audit into Azure SQL | runs **even when the gate fails** (`!cancelled()`), only if the secret exists and `comparison.json` was produced; installs `libltdl7 libkrb5-3 libgssapi-krb5-2` for the driver |
+| Load audit into Azure SQL | runs **even when the gate fails** (`!cancelled()`), only if the secret exists and `comparison.json` was produced; installs `libltdl7 libkrb5-3 libgssapi-krb5-2` for the driver; **non-blocking** since 2026-12-02 (`continue-on-error`), with a warning if it does not run (§20) |
 | Upload reports | `fairness-reports` artifact, always |
 
 **Demo backups:** run **#12** (champion `vendor_a_mitigated`): all green.
@@ -687,3 +687,34 @@ mitigated model approves 94.3% with AUC 0.638.
 
 **Results on the pinned data are unchanged** (§8.1): champion fails 3 gates, the
 mitigated model passes 8 of 8 and is recommended.
+
+---
+
+## 20. Warehouse load made non-blocking (2026-12-02)
+
+**What happened:** run #22 loaded into Azure SQL; run #23, ten minutes later with the
+same connection settings, failed (exit code 2) on every retry with:
+```
+Cannot open server 'fairness-gates-ab' requested by the login. Client with IP address
+'3.42.157.163' is not allowed to access the server.
+```
+**Cause:** every GitHub Actions run gets a fresh virtual machine with a different IP
+address from a large shared pool. The Azure SQL firewall's "Allow Azure services"
+setting admits runners that happen to get an Azure address (run #22), but not others
+(run #23's address was outside Azure). There is no fixed address to allow.
+
+**Decision:** the "Load audit into Azure SQL" step now has `continue-on-error: true`,
+and a following step posts a **warning** annotation when the load did not run. A
+refused load no longer turns a build red; the build's colour comes only from the
+fairness gate, as intended. The cost: builds whose runner is refused are missing from
+the Power BI dashboard (their reports are still uploaded as the `fairness-reports`
+artifact).
+
+**Rejected:** opening the firewall to every IP address (0.0.0.0-255.255.255.255).
+Logins would still be required, but the server would accept connection attempts from
+anywhere, which contradicts §9.3.
+
+**Proper fix (future work):** have the workflow sign in to Azure with a service
+principal (GitHub OIDC, nothing long-lived stored), add a firewall rule for its own
+IP address, load, and delete the rule in an always-run step. The database then stays
+closed to everyone except the run that is loading.

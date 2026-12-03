@@ -61,13 +61,22 @@ jobs:
           CHAMPION: ${{ inputs.champion }}
 
       - name: Load audit into Azure SQL
+        id: warehouse
         # Runs for failing builds too (the dashboard shows both); skipped until the secret exists.
+        # Non-blocking: each GitHub runner gets a different IP address, and the Azure SQL
+        # firewall only admits some of them, so a load can be refused through no fault of
+        # the build. The fairness gate result is unaffected (docs/METHODOLOGY.md section 20).
         if: ${{ !cancelled() && env.HAS_WAREHOUSE == 'true' && hashFiles('ml/reports/hmda/comparison.json') != '' }}
+        continue-on-error: true
         run: |
           sudo apt-get install -y -qq libltdl7 libkrb5-3 libgssapi-krb5-2 > /dev/null
           python -m warehouse.etl --dataset hmda --init-schema
         env:
           FAIRNESS_SQL_CONNECTION_STRING: ${{ secrets.FAIRNESS_SQL_CONNECTION_STRING }}
+
+      - name: Warn if the warehouse load did not run
+        if: ${{ !cancelled() && steps.warehouse.outcome == 'failure' }}
+        run: echo "::warning title=Azure SQL load did not run::This build's audit was not loaded into the warehouse (usually the Azure SQL firewall refusing this runner's IP address; see the step log). The fairness gate result is unaffected."
 
       - name: Build results page
         # Built for failing builds too: the page shows whatever the gate decided.
