@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from ml import models
+from ml.config import parse
 from ml.ingest import Dataset
 
 
@@ -38,10 +39,10 @@ def test_interface(name, dataset):
     assert proba.shape == pred.shape == (len(dataset.frame),)
     assert ((proba >= 0) & (proba <= 1)).all()
     assert set(np.unique(pred)) <= {0, 1}
-    assert model.name == name and model.description
+    assert model.name == models.resolve_name(name) and model.description
 
 
-@pytest.mark.parametrize("name", ["vendor_a_logreg", "vendor_b_gbm"])
+@pytest.mark.parametrize("name", ["vendor_a", "vendor_b_gbm"])
 def test_honest_models_ignore_protected_columns(name, dataset):
     model = fit(name, dataset)
     shuffled = dataset.frame.copy()
@@ -67,3 +68,35 @@ def test_models_are_reproducible(dataset):
 def test_unknown_model_rejected(dataset):
     with pytest.raises(ValueError, match="unknown model"):
         models.build_model("vendor_z", dataset)
+
+
+# --- Vendor A comes from ml/model_config.yaml -------------------------------------------
+
+LOGREG = parse({"dataset_file": "x.csv", "features": ["income"],
+                "model": {"algorithm": "logistic_regression", "hyperparameters": {}}})
+FOREST = parse({"dataset_file": "x.csv", "features": ["income"],
+                "model": {"algorithm": "random_forest",
+                          "hyperparameters": {"n_estimators": 25, "min_samples_leaf": 5}}})
+
+
+@pytest.mark.parametrize("cfg, expected", [(LOGREG, "vendor_a_logreg"), (FOREST, "vendor_a_rf")])
+def test_vendor_a_name_follows_the_configured_algorithm(cfg, expected):
+    assert models.resolve_name("vendor_a", cfg) == expected
+    assert models.resolve_name(expected, cfg) == expected
+    assert models.resolve_name("vendor_b_gbm", cfg) == "vendor_b_gbm"
+
+
+def test_name_of_an_unconfigured_algorithm_rejected():
+    with pytest.raises(ValueError, match="vendor_a is currently vendor_a_logreg"):
+        models.resolve_name("vendor_a_rf", LOGREG)
+
+
+def test_random_forest_champion_and_its_mitigated_version(dataset):
+    forest = models.build_model("vendor_a", dataset, config=FOREST).fit(dataset.frame)
+    assert forest.name == "vendor_a_rf"
+    assert type(forest.pipeline.named_steps["clf"]).__name__ == "RandomForestClassifier"
+    mitigated = models.build_model("vendor_a_mitigated", dataset, config=FOREST).fit(dataset.frame)
+    assert type(mitigated.optimizer.estimator.named_steps["clf"]).__name__ == "RandomForestClassifier"
+    np.testing.assert_array_equal(  # fixed seed -> same forest every time
+        forest.predict_proba(dataset.frame),
+        models.build_model("vendor_a", dataset, config=FOREST).fit(dataset.frame).predict_proba(dataset.frame))

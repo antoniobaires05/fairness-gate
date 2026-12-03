@@ -152,6 +152,16 @@ def test_sampling_is_seeded(tmp_path):
     assert a["loan_amount"].tolist() != c["loan_amount"].tolist()
 
 
+def test_load_dataset_uses_only_the_configured_columns(tmp_path):
+    path = tmp_path / "lar.csv"
+    raw({}, {"action_taken": "3"}).to_csv(path, index=False)
+    ds = hmda.load_dataset(path, ["income", "loan_type", "co-applicant_age"])
+    assert ds.numeric_features == ["log_income"]
+    assert ds.categorical_features == ["loan_type", "has_coapplicant"]
+    assert set(ds.frame.columns) == {"log_income", "loan_type", "has_coapplicant",
+                                     *hmda.PROTECTED, "approved"}
+
+
 def test_missing_required_column_rejected(tmp_path):
     path = tmp_path / "lar.csv"
     raw({}).drop(columns=["action_taken"]).to_csv(path, index=False)

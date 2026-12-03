@@ -5,8 +5,10 @@ a third-party vendor's black box would receive an application file. The honest
 models only read dataset.features.
 
 Models:
-    vendor_a_logreg     Vendor A: logistic-regression scorecard (the baseline)
-    vendor_b_gbm        Vendor B: gradient-boosted trees
+    vendor_a            Vendor A: the configured model (algorithm + hyperparameters from
+                        ml/model_config.yaml). Reports name it vendor_a_<algo>, e.g.
+                        vendor_a_logreg (the default) or vendor_a_rf.
+    vendor_b_gbm        Vendor B: gradient-boosted trees (fixed challenger)
     vendor_a_mitigated  Vendor A post-processed by Fairlearn's ThresholdOptimizer
                         (equalized odds), i.e. a fairness-remediated challenger
 """
@@ -21,10 +23,10 @@ from fairlearn.postprocessing import ThresholdOptimizer
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
+from ml.config import ModelConfig, load_model_config
 from ml.ingest import Dataset
 
 SEED = 42
@@ -42,12 +44,15 @@ class CreditModel(ABC):
     name: str
     description: str
 
-    def __init__(self, dataset: Dataset, seed: int = SEED):
+    def __init__(self, dataset: Dataset, seed: int = SEED, config: ModelConfig | None = None):
         self.dataset = dataset
         self.seed = seed
+        self.config = config  # only models built from ml/model_config.yaml use it
 
     @abstractmethod
-    def fit(self, frame: pd.DataFrame) -> "CreditModel": ...
+    def fit(self, frame: pd.DataFrame, validation: pd.DataFrame | None = None) -> "CreditModel":
+        """Learn from `frame`. Models that tune anything after fitting (thresholds) do it
+        on `validation`, never on the rows they were fit on."""
 
     @abstractmethod
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
@@ -80,7 +85,7 @@ class _SklearnModel(CreditModel):
     def _classifier(self):
         raise NotImplementedError
 
-    def fit(self, frame):
+    def fit(self, frame, validation=None):
         self.pipeline = Pipeline([("prep", _preprocessor(self.dataset)), ("clf", self._classifier())])
         self.pipeline.fit(frame[self.dataset.features], frame[self.dataset.target])
         return self
@@ -89,12 +94,16 @@ class _SklearnModel(CreditModel):
         return self.pipeline.predict_proba(frame[self.dataset.features])[:, 1]
 
 
-class VendorALogReg(_SklearnModel):
-    name = "vendor_a_logreg"
-    description = "Vendor A: logistic-regression scorecard"
+class VendorA(_SklearnModel):
+    """The champion: whatever ml/model_config.yaml configures."""
+
+    def __init__(self, dataset, seed=SEED, config=None):
+        super().__init__(dataset, seed, config or load_model_config())
+        self.name = configured_name(self.config)
+        self.description = f"Vendor A: {self.config.algo.label}"
 
     def _classifier(self):
-        return LogisticRegression(max_iter=2000, random_state=self.seed)
+        return self.config.estimator(self.seed)
 
 
 class VendorBGBM(_SklearnModel):
@@ -108,7 +117,12 @@ class VendorBGBM(_SklearnModel):
 
 
 class VendorAMitigated(CreditModel):
-    """Vendor A + group-specific thresholds chosen to equalize TPR and FPR."""
+    """Vendor A + group-specific thresholds chosen to equalize TPR and FPR.
+
+    Vendor A is fit on the training rows; the thresholds are fit on the validation rows.
+    Fitting thresholds on the training rows works for logistic regression but not for a
+    model that scores its own training rows overconfidently (a random forest): there the
+    thresholds equalized error rates in training and not on new applicants."""
 
     name = "vendor_a_mitigated"
     description = "Vendor A + Fairlearn ThresholdOptimizer (equalized odds, intersectional)"
@@ -124,10 +138,11 @@ class VendorAMitigated(CreditModel):
         cell = self._cell(frame)
         return cell.where(cell.isin(self.cells), self.SMALL)
 
-    def fit(self, frame):
-        counts = self._cell(frame).value_counts()
+    def fit(self, frame, validation=None):
+        tune = frame if validation is None else validation
+        counts = self._cell(tune).value_counts()
         self.cells = set(counts[counts >= MITIGATION_MIN_CELL[self.dataset.name]].index)
-        base = VendorALogReg(self.dataset, self.seed).fit(frame)
+        base = VendorA(self.dataset, self.seed, self.config).fit(frame)
         self.optimizer = ThresholdOptimizer(
             estimator=base.pipeline,
             constraints="equalized_odds",
@@ -136,8 +151,8 @@ class VendorAMitigated(CreditModel):
             predict_method="predict_proba",
         )
         self.optimizer.fit(
-            frame[self.dataset.features], frame[self.dataset.target],
-            sensitive_features=self._sensitive(frame),
+            tune[self.dataset.features], tune[self.dataset.target],
+            sensitive_features=self._sensitive(tune),
         )
         return self
 
@@ -156,12 +171,32 @@ class VendorAMitigated(CreditModel):
 
 
 MODELS: dict[str, type[CreditModel]] = {
-    cls.name: cls for cls in (VendorALogReg, VendorBGBM, VendorAMitigated)
+    "vendor_a": VendorA,
+    VendorBGBM.name: VendorBGBM,
+    VendorAMitigated.name: VendorAMitigated,
 }
 
 
-def build_model(name: str, dataset: Dataset, seed: int = SEED) -> CreditModel:
-    try:
-        return MODELS[name](dataset, seed)
-    except KeyError:
-        raise ValueError(f"unknown model '{name}' (known: {', '.join(MODELS)})") from None
+def configured_name(config: ModelConfig) -> str:
+    """Report name of Vendor A under this config, e.g. vendor_a_logreg."""
+    return f"vendor_a_{config.algo.short}"
+
+
+def resolve_name(name: str, config: ModelConfig | None = None) -> str:
+    """The name a model's reports use: 'vendor_a' -> 'vendor_a_<algo>'. Raises ValueError
+    for unknown names, including a vendor_a_<algo> that isn't the configured algorithm."""
+    if name in MODELS and name != "vendor_a":
+        return name
+    current = configured_name(config or load_model_config())
+    if name in ("vendor_a", current):
+        return current
+    raise ValueError(f"unknown model '{name}' (known: {', '.join(MODELS)}; "
+                     f"vendor_a is currently {current})")
+
+
+def build_model(name: str, dataset: Dataset, seed: int = SEED,
+                config: ModelConfig | None = None) -> CreditModel:
+    config = config or load_model_config()
+    name = resolve_name(name, config)
+    cls = VendorA if name == configured_name(config) else MODELS[name]
+    return cls(dataset, seed, config)

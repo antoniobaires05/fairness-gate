@@ -1,0 +1,44 @@
+# Model configuration -- the inputs that define a new model and fairness-gate run.
+# Local runs and CI both read this file (ml/config.py validates it first; a bad value
+# fails the build with a message naming the problem). Change it and push to start a run.
+#
+# The random seed is fixed at 42 for reproducibility and is not set here.
+# Thresholds and champion/challenger policy live in ml/fairness_thresholds.yaml.
+
+# HMDA file for one state and one year, in data/raw/hmda/. CI downloads it from HMDA_URL in
+# .github/workflows/fairness-gate.yml -- change both together.
+dataset_file: hmda_2024_DE.csv
+
+# Raw HMDA columns to use as features (ml/ingest_hmda.py FEATURE_CATALOG lists them all).
+# Never allowed: protected attributes (derived_race, derived_sex, applicant_age, ...),
+# leakage known only after the decision (action_taken, denial_reason-*, interest_rate,
+# rate_spread, total_loan_costs, ...) and location proxies for race (census_tract, ...).
+features:
+  - loan_amount
+  - income
+  - property_value
+  - loan_to_value_ratio
+  - debt_to_income_ratio
+  - loan_term
+  - loan_type
+  - loan_purpose
+  - conforming_loan_limit
+  - preapproval
+  - co-applicant_age        # becomes "has a co-applicant" (yes/no), never the age
+
+# Vendor A, the champion. Its fairness-remediated version (vendor_a_mitigated) wraps
+# this same model. Vendor B (gradient boosting) is a fixed challenger.
+model:
+  algorithm: logistic_regression   # logistic_regression | random_forest
+  hyperparameters:
+    C: 1.0                 # inverse regularization strength (smaller = simpler model)
+    max_iter: 2000
+    class_weight: null     # null | balanced
+
+  # random_forest example:
+  # algorithm: random_forest
+  # hyperparameters:
+  #   n_estimators: 300
+  #   max_depth: null      # null = grow until leaves are pure / min_samples_leaf
+  #   min_samples_leaf: 5
+  #   class_weight: null

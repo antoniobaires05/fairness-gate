@@ -1,0 +1,2 @@
+# Results page only (python -m web.build); the gate itself needs just ml/requirements.txt.
+plotly==7.1.0

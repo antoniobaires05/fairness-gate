@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fairness Gates</title>
+<meta name="description" content="A CI/CD pipeline that audits a credit-approval model for fairness on HMDA mortgage data and fails the build when a gap crosses its limit.">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@{{plotly_version}}/plotly.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --accent: #2a78d6;
+  --good: #0ca30c;
+  --good-text: #006300;
+  --bad: #d03b3b;
+  --code-bg: #f0efec;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10); --accent: #3987e5;
+    --good-text: #0ca30c; --code-bg: #262624;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10); --accent: #3987e5;
+  --good-text: #0ca30c; --code-bg: #262624;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.6 var(--font); }
+a { color: var(--accent); }
+code { font: 0.88em var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+
+nav.top {
+  position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--page) 88%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+}
+nav.top .inner { max-width: 1080px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 20px; height: 52px; overflow-x: auto; scrollbar-width: none; }
+nav.top .brand { font-weight: 650; white-space: nowrap; }
+nav.top a.link { color: var(--ink-2); text-decoration: none; font-size: 14px; white-space: nowrap; }
+nav.top a.link:hover, nav.top a.link.active { color: var(--ink); }
+nav.top button { margin-left: auto; background: none; border: 1px solid var(--border); color: var(--ink-2); border-radius: 6px; padding: 4px 10px; font: 13px var(--font); cursor: pointer; }
+
+main { max-width: 1080px; margin: 0 auto; padding: 0 16px 80px; }
+section { padding: 56px 0 8px; }
+.eyebrow { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+h2 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+h3 { font-size: 18px; margin: 32px 0 4px; }
+.lede { font-size: 19px; color: var(--ink-2); max-width: 720px; }
+p { max-width: 720px; }
+.prose p, .prose li { color: var(--ink-2); }
+.note { color: var(--muted); font-size: 14px; }
+
+.hero { padding-top: 64px; }
+.verdict { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; min-width: 180px; flex: 1; }
+.tile .k { font-size: 13px; color: var(--muted); }
+.tile .v { font-size: 22px; font-weight: 620; margin-top: 2px; }
+.tile .s { font-size: 13px; color: var(--ink-2); }
+.status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.status.good { color: var(--good-text); }
+.status.bad { color: var(--bad); }
+
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 24px 0 8px; counter-reset: step; }
+.flow div { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--ink-2); position: relative; }
+.flow div b { display: block; color: var(--ink); font-size: 15px; }
+.flow div::before { counter-increment: step; content: counter(step); position: absolute; top: 10px; right: 12px; font-size: 12px; color: var(--muted); }
+.flow div.gate { border-color: var(--bad); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 16px 8px; margin: 16px 0; }
+.card .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.card .title { font-weight: 620; font-size: 16px; }
+.card .sub { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+.card .read { font-size: 14px; color: var(--ink-2); border-top: 1px solid var(--border); margin: 8px -16px 0; padding: 10px 16px 6px; max-width: none; }
+.chart { width: 100%; min-height: 200px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 16px; }
+select { font: 14px var(--font); color: var(--ink); background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+
+.models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 20px; }
+.model { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.model header { display: flex; align-items: center; gap: 8px; }
+.model h4 { margin: 0; font-size: 16px; }
+.model .swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--swatch); flex: none; }
+.model .role { margin-left: auto; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.model dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 14px 0 0; }
+.model dt { font-size: 12px; color: var(--muted); }
+.model dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.model .fails { margin: 12px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+.model .math { font-size: 14px; color: var(--ink-2); margin: 12px 0 0; }
+
+.decision { border-left: 4px solid var(--good); background: var(--surface); border-radius: 0 12px 12px 0; padding: 16px 20px; margin: 20px 0; }
+.decision .v { font-size: 22px; font-weight: 640; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+.table-wrap { overflow-x: auto; }
+/* The 8 gates */
+.gates-head { margin: 12px 0 10px; color: var(--ink-2); }
+.gates-head b { color: var(--ink); font-size: 18px; }
+.gates-head .role { color: var(--muted); }
+.gate-grid { display: grid; grid-template-columns: minmax(130px, 0.8fr) repeat(var(--cols), 1fr); gap: 8px; margin-bottom: 8px; }
+.gate-grid .colh { font-size: 13px; color: var(--muted); font-weight: 600; align-self: end; padding-left: 2px; }
+.gate-grid .rowh { font-weight: 600; font-size: 14px; align-self: center; }
+.gate-grid .rowh span { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.gate { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--page); }
+.gate.fail { border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.gate-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.gate-top .where { display: none; color: var(--muted); }
+.gate-val { font-size: 22px; font-weight: 640; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.gate-val span { font-size: 12px; font-weight: 400; color: var(--muted); }
+.gate-meter { position: relative; height: 6px; border-radius: 3px; background: var(--grid); margin: 6px 0; }
+.gate-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--good); }
+.gate.fail .gate-meter i { background: var(--bad); }
+.gate-meter b { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--ink-2); }
+.gate-ci, .gate-why { font-size: 12px; color: var(--muted); }
+@media (max-width: 720px) {
+  .gate-grid { grid-template-columns: 1fr 1fr; }
+  .gate-grid .corner, .gate-grid .colh, .gate-grid .rowh { display: none; }
+  .gate-top .where { display: inline; }
+}
+
+/* Learning loop */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { font: 13px var(--font); background: none; color: var(--ink-2); border: 0; padding: 6px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.loop .step { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border); }
+.loop .step:first-child { border-top: 0; }
+.loop .num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 650; font-size: 14px; }
+.loop .step > div { flex: 1; min-width: 0; }
+.loop h4 { margin: 2px 0 10px; font-size: 15px; }
+.loop p { margin: 6px 0; color: var(--ink-2); font-size: 14px; }
+.flowrow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.flowrow .arrow { align-self: center; color: var(--muted); font-size: 20px; }
+.flowrow .cap { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.flowrow small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.example, .modelbox, .pred, .vs, .loss { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--page); }
+.example { flex: 2 1 280px; }
+.modelbox, .pred, .loss { flex: 1 1 150px; }
+.modelbox { border-left: 4px solid #2a78d6; }
+.pred b, .loss b { font-size: 20px; }
+.feats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 14px; font-size: 13px; }
+.feats li { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--border); padding: 2px 0; }
+.feats span { color: var(--muted); }
+.label-chip { margin-top: 8px; display: inline-block; font-weight: 640; font-size: 14px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); }
+.label-chip.yes { color: var(--good-text); }
+.label-chip.no { color: var(--bad); }
+.label-chip small { display: inline; margin-left: 6px; font-weight: 400; color: var(--muted); }
+.vs { flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.loop .update { border-left: 3px solid var(--border); padding-left: 10px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
+.checks > div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.checks b { color: var(--good-text); }
+.checks span { font-size: 14px; color: var(--ink-2); }
+.checks code { align-self: flex-start; font-size: 12px; }
+
+footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16px; color: var(--muted); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections">
+  <div class="inner">
+    <span class="brand">Fairness Gates</span>
+    <a class="link" href="#gates">Gates</a>
+    <a class="link" href="#pipeline">Pipeline</a>
+    <a class="link" href="#data">Data</a>
+    <a class="link" href="#models">Models</a>
+    <a class="link" href="#learning">Learning</a>
+    <a class="link" href="#training">Training</a>
+    <a class="link" href="#evaluation">Evaluation</a>
+    <a class="link" href="#inference">Inference</a>
+    <a class="link" href="#decision">Decision</a>
+    <a class="link" href="#methodology">Methodology</a>
+    <button id="theme" type="button" aria-label="Toggle color theme">Theme</button>
+  </div>
+</nav>
+
+<main>
+<section class="hero">
+  <p class="eyebrow">CSC 499 capstone · HMDA Delaware 2024</p>
+  <h1>Can a build pipeline refuse to ship an unfair credit model?</h1>
+  <p class="lede">Fairness Gates trains three mortgage-approval models, measures how differently each treats applicants by race, ethnicity, sex and age, and <b>fails the build</b> when a gap crosses its limit. This page shows the latest build: how each model was trained, how it was judged, and how it behaves on applicants it has never seen.</p>
+  <div class="verdict">
+    <div class="tile"><div class="k">Latest build</div><div class="v"><span class="status {{build_class}}">{{build_icon}} {{build_status}}</span></div><div class="s">{{run_date}} · <code>{{commit}}</code></div></div>
+    <div class="tile"><div class="k">Champion in production</div><div class="v">{{champion}}</div></div>
+    <div class="tile"><div class="k">Recommendation</div><div class="v" style="text-transform:capitalize">{{decision_action}}</div><div class="s">{{decision_model}}</div></div>
+    <div class="tile"><div class="k">Test applications audited</div><div class="v">{{n_test}}</div><div class="s">limit {{threshold}} on each gap</div></div>
+  </div>
+</section>
+
+<section id="gates">
+  <p class="eyebrow">The gate</p>
+  <h2>Eight checks, one verdict</h2>
+  <p class="prose">Each model is tested on <b>2 fairness metrics × 4 protected attributes = 8 gates</b>. A gate passes when the gap between the best- and worst-treated group is at most {{threshold}}. If any of the champion's 8 gates fails, the build fails.</p>
+  <div class="card">
+    <div class="head">
+      <div><div class="title">Gate results</div><p class="sub">Bar: the gap against the limit (tick mark). The 95% interval shows how sure we are.</p></div>
+      <label>Model <select data-gates>{{gate_options}}</select></label>
+    </div>
+    {{gates_html}}
+  </div>
+  <p class="prose note"><b>Demographic parity:</b> are applicants approved at similar rates across groups? <b>Equalized odds:</b> among applicants who were truly approved, does the model approve them at similar rates (true-positive rate), <i>and</i> among those truly denied, does it wrongly approve them at similar rates (false-positive rate)? <b>Equal opportunity</b> is the first half of equalized odds; gating both halves is stricter.</p>
+</section>
+
+<section id="pipeline">
+  <p class="eyebrow">How it works</p>
+  <h2>Every push runs the same audit</h2>
+  <p class="prose">GitHub Actions runs these steps on every push. The model is deliberately simple; the pipeline is the product.</p>
+  <div class="flow">
+    <div><b>Fetch</b>CFPB HMDA file, hash-checked</div>
+    <div><b>Clean</b>Scope rows, drop leakage and race proxies</div>
+    <div><b>Train</b>Three vendor models, one seeded 70/30 split</div>
+    <div><b>Measure</b>Fairlearn gaps per attribute with 95% CIs</div>
+    <div class="gate"><b>Gate</b>Exit 1 if the champion breaks a limit</div>
+    <div><b>Compare</b>Keep the champion or promote a challenger</div>
+    <div><b>Publish</b>Azure SQL warehouse and this page</div>
+  </div>
+</section>
+
+<section id="data">
+  <p class="eyebrow">Data</p>
+  <h2>From 48,786 records to 16,511 real credit decisions</h2>
+  <p class="prose">HMDA is the public record of U.S. mortgage applications. We keep only applications where a lender actually decided (approved or denied), on comparable loans: first-lien, owner-occupied, closed-end, site-built homes for purchase or refinance.</p>
+  <div class="card">
+    <div class="head"><div><div class="title">Row funnel</div><p class="sub">Each filter and how many applications survive it</p></div></div>
+    <div class="chart" data-fig="funnel"></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <div class="head"><div><div class="title">Actual approval rate by race</div><p class="sub">Lender decisions in the cleaned data, before any model</p></div></div>
+      <div class="chart" data-fig="approval_race"></div>
+    </div>
+    <div class="card">
+      <div class="head"><div><div class="title">Actual approval rate by sex</div><p class="sub">Joint = applicant and co-applicant of different sexes</p></div></div>
+      <div class="chart" data-fig="approval_sex"></div>
+    </div>
+  </div>
+  <p class="prose note">Race, ethnicity, sex and age are <b>never model inputs</b>. They are audit columns, used only afterwards to compare groups. Census tract, county and other location fields are dropped as race proxies.</p>
+</section>
+
+<section id="models">
+  <p class="eyebrow">Models</p>
+  <h2>Three stand-in vendor models</h2>
+  <p class="prose">Each plays a third-party model a lender might buy. All see the same {{n_features}} features, chosen in <code>ml/model_config.yaml</code>. Vendor A's algorithm and hyperparameters are set there too.</p>
+  <div class="models">
+    <article class="model" style="--swatch:#2a78d6"><header><span class="swatch"></span><h4>{{vendor_a_label}}</h4><span class="role">champion</span></header>
+      <p class="math">{{vendor_a_math}}</p></article>
+    <article class="model" style="--swatch:#eb6834"><header><span class="swatch"></span><h4>Vendor B · gradient boosting</h4></header>
+      <p class="math">Shallow decision trees added one at a time, each fit to the errors the earlier trees left behind, then summed ({{gbm_trees}} trees; training stops once a held-out slice stops improving). Captures interactions, such as high debt being fine when the loan-to-value is low.</p></article>
+    <article class="model" style="--swatch:#1baf7a"><header><span class="swatch"></span><h4>Vendor A · mitigated</h4></header>
+      <p class="math">Vendor A's scores with Fairlearn's ThresholdOptimizer on top: a separate cut-off per intersectional group (race × ethnicity × sex × age), chosen to equalize true- and false-positive rates while keeping accuracy high.</p></article>
+  </div>
+</section>
+
+<section id="learning">
+  <p class="eyebrow">Supervised learning</p>
+  <h2>How the model learns from labeled examples</h2>
+  <p class="prose">Every training application comes with the answer: the lender's real decision. The model guesses, compares its guess with the answer, and adjusts. Here are two real applicants from our test set, scored by Vendor A.</p>
+  <div class="card">
+    <div class="head">
+      <div><div class="title">The training loop, on real HMDA data</div></div>
+      <div class="seg" role="group" aria-label="Example">
+        <button type="button" data-example="right" aria-pressed="true">Model is right</button>
+        <button type="button" data-example="wrong" aria-pressed="false">Model is wrong</button>
+      </div>
+    </div>
+    {{learning_loop}}
+  </div>
+
+  <h3>What makes this supervised setup correct</h3>
+  <div class="checks">
+    <div><b>✓ The label is a real decision</b><span>Approved = action_taken 1 or 2, denied = 3. Withdrawn, incomplete, purchased and preapproval-only rows are dropped, because no decision was made on them.</span><code>ml/ingest_hmda.py</code></div>
+    <div><b>✓ No answers leak into the features</b><span>Columns only known after the decision (denial reasons, interest rate, rate spread, loan costs, purchaser) are blocked. A config that lists one fails before training starts.</span><code>ml/config.py · test_config.py</code></div>
+    <div><b>✓ Protected attributes are never inputs</b><span>Race, ethnicity, sex and age, and location proxies such as census tract, are only used afterwards to audit the predictions.</span><code>test_config.py · test_models.py</code></div>
+    <div><b>✓ Tested on applicants it never saw</b><span>Stratified 70/30 split: the model learns from {{n_train}} applications, and every number on this page comes from the other {{n_test}}.</span><code>ml/train.py · test_train.py</code></div>
+    <div><b>✓ Reproducible</b><span>Seed 42 is fixed, package versions are pinned, and the data file is hash-checked. The same config gives the same model and the same gate results.</span><code>test_train.py</code></div>
+    <div><b>✓ Judged on more than accuracy</b><span>Accuracy, precision, recall and AUC, plus the 8 fairness gates, all on the held-out test set.</span><code>ml/fairness_eval.py</code></div>
+  </div>
+</section>
+
+<section id="training">
+  <p class="eyebrow">Training</p>
+  <h2>What the models learned</h2>
+  {{training_note}}
+  <div class="grid2">
+    <div class="card">
+      <div class="head"><div><div class="title">Learning curve</div><p class="sub">Test AUC as the training set grows</p></div></div>
+      <div class="chart" data-fig="learning_curve"></div>
+      <p class="read">Boosting keeps improving with more data; logistic regression levels off early because a straight-line boundary can only fit so much.</p>
+    </div>
+    <div class="card">
+      <div class="head"><div><div class="title">Gradient boosting, tree by tree</div><p class="sub">Log-loss after each tree is added</p></div></div>
+      <div class="chart" data-fig="gbm_loss"></div>
+      <p class="read">Training loss keeps falling while test loss levels off, so more trees would add little. Early stopping ends training there instead of running to the 200-tree cap.</p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">Which features drive the decision</div><p class="sub">Permutation importance: how much test AUC falls when one feature is randomly shuffled</p></div></div>
+    <div class="chart" data-fig="importance"></div>
+    <p class="read">Debt-to-income and loan purpose carry the most signal for both models. Boosting leans harder on debt-to-income, where it can use thresholds a straight line can't. Public HMDA has no credit score, which caps how well any model here can do.</p>
+  </div>
+</section>
+
+<section id="evaluation">
+  <p class="eyebrow">Evaluation</p>
+  <h2>Accurate is not the same as fair</h2>
+  <div class="models">{{model_cards}}</div>
+  <div class="card">
+    <div class="head"><div><div class="title">ROC curves</div><p class="sub">How well each model's score separates approvals from denials across every cut-off</p></div></div>
+    <div class="chart" data-fig="roc"></div>
+    <p class="read">The mitigated model's curve is not comparable: its "score" is the probability that a randomized group threshold approves, not a ranking of applicants.</p>
+  </div>
+  <h3>The gate</h3>
+  <p class="prose">Two gaps are gated for each attribute. A gap right of the red line fails (drawn as ✕; ● passes). Bars are 95% bootstrap confidence intervals.</p>
+  <div class="card">
+    <div class="head"><div><div class="title">Demographic parity difference</div><p class="sub">Largest gap in approval rate between two groups</p></div></div>
+    <div class="chart" data-fig="gap_demographic_parity_difference"></div>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">Equalized odds difference</div><p class="sub">Largest gap in true-positive or false-positive rate between two groups</p></div></div>
+    <div class="chart" data-fig="gap_equalized_odds_difference"></div>
+    <p class="read">Approval rates look similar across groups, but error rates do not: Vendor A wrongly approves truly-denied applicants far more often for some groups than others. That is what fails the build.</p>
+  </div>
+  <div class="card">
+    <div class="head">
+      <div><div class="title">Error rates behind the gap</div><p class="sub">● true-positive rate · ◆ false-positive rate, gated groups only</p></div>
+      <label>Attribute <select data-switch="rates">
+        <option value="race">Race</option><option value="ethnicity">Ethnicity</option>
+        <option value="sex">Sex</option><option value="age_group">Age</option></select></label>
+    </div>
+    <div class="chart" data-fig="rates_race"></div>
+  </div>
+</section>
+
+<section id="inference">
+  <p class="eyebrow">Inference</p>
+  <h2>How the models behave on new applicants</h2>
+  <p class="prose">Everything below is on the {{n_test}} held-out test applications the models never saw during training.</p>
+  <div class="card">
+    <div class="head">
+      <div><div class="title">Score distribution</div><p class="sub">Where truly approved and truly denied applicants land on the model's score</p></div>
+      <label>Model <select data-switch="scores">{{score_options}}</select></label>
+    </div>
+    <div class="chart" data-fig="scores_{{vendor_a}}"></div>
+    <p class="read">Most denied applicants still score above 0.5, so they get approved. Without a credit score, denials are hard to tell apart, which is why every model approves around 95% while lenders approved 85%.</p>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">One cut-off, different outcomes</div><p class="sub">Vendor A: share of each race group approved as the cut-off moves</p></div></div>
+    <div class="chart" data-fig="threshold_sweep"></div>
+    <p class="read">A single cut-off treats every applicant "the same", yet groups sit at different points on the curve. Tightening the cut-off widens the gap.</p>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">What mitigation changed</div><p class="sub">False-positive rate per group, before and after group-specific thresholds</p></div></div>
+    <div class="chart" data-fig="mitigation"></div>
+    <p class="read">Mitigation pulls the groups' error rates toward each other, closing the equalized-odds gap at a cost of about 2 points of accuracy.</p>
+  </div>
+</section>
+
+<section id="decision">
+  <p class="eyebrow">Champion vs. challenger</p>
+  <h2>The build's recommendation</h2>
+  <div class="decision">
+    <div class="v" style="text-transform:capitalize">{{decision_action}}: {{decision_model}}</div>
+    <p>{{decision_reason}}</p>
+  </div>
+  <p class="prose">A challenger qualifies only if it passes every gated metric <b>and</b> its accuracy is within 5 points of the champion's. The build result is always the champion's gate result, because the champion is what is in production.</p>
+</section>
+
+<section id="methodology" class="prose">
+  <p class="eyebrow">Methodology</p>
+  <h2>Method in brief</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Data</th><td>HMDA, Delaware 2024 (CFPB). Approved = originated or approved-not-accepted; denied = denied. Withdrawn, incomplete, purchased and preapproval rows dropped. Missing values imputed, not dropped, because missingness differs between approvals and denials.</td></tr>
+    <tr><th>Split</th><td>Stratified 70/30, seed 42. Every model is scored on the same test rows.</td></tr>
+    <tr><th>Gated metrics</th><td>Demographic parity difference (approval-rate gap) and equalized odds difference (larger of the TPR and FPR gaps), per attribute, limit {{threshold}}.</td></tr>
+    <tr><th>Who is gated</th><td>Groups with ≥ 100 test rows, and for equalized odds ≥ 30 truly approved and ≥ 30 truly denied. Smaller groups are reported with intervals but cannot fail the build.</td></tr>
+    <tr><th>Uncertainty</th><td>Wilson score intervals for group rates; stratified percentile bootstrap (1,000 resamples) for gaps.</td></tr>
+    <tr><th>Reproducibility</th><td>Fixed seeds, pinned package versions, hash-checked data. Build <code>{{run_id}}</code>.</td></tr>
+  </table></div>
+  <h3>Limitations</h3>
+  <ul>
+    <li>No credit score in public HMDA, so models predict lender decisions only moderately (AUC 0.81–0.87).</li>
+    <li>The 0.10 limit is a common starting point, not a legal standard; it should be set with the client.</li>
+    <li>Applicants who did not report race can't be audited by race.</li>
+    <li>One state and one year; results do not generalize without re-running the pipeline.</li>
+  </ul>
+</section>
+</main>
+
+<footer>Fairness Gates · CSC 499 · generated by <code>python -m web.build</code> from build {{run_id}}</footer>
+
+<script id="figs" type="application/json">{{figs_json}}</script>
+<script>
+(() => {
+  const FIGS = JSON.parse(document.getElementById("figs").textContent);
+  // Light categorical/status steps -> the dark-surface steps of the same hues.
+  const DARK_SWAP = { "#2a78d6": "#3987e5", "#eb6834": "#d95926", "#1baf7a": "#199e70", "#eda100": "#c98500", "#c3c2b7": "#4a4a46" };
+  const root = document.documentElement;
+
+  const isDark = () => getComputedStyle(root).colorScheme.includes("dark");
+  const css = name => getComputedStyle(root).getPropertyValue(name).trim();
+
+  function themed(fig) {
+    let json = JSON.stringify(fig);
+    if (isDark()) for (const [a, b] of Object.entries(DARK_SWAP)) json = json.split(a).join(b);
+    const f = JSON.parse(json);
+    const L = f.layout;
+    Object.assign(L, { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", template: null,
+      font: { family: css("--font"), size: 13, color: css("--ink-2") } });
+    L.hoverlabel = { ...L.hoverlabel, bgcolor: css("--surface"), bordercolor: css("--axis"), font: { color: css("--ink"), size: 13 } };
+    for (const key of Object.keys(L)) if (/^[xy]axis\d*$/.test(key)) Object.assign(L[key], {
+      gridcolor: css("--grid"), linecolor: css("--axis"), tickfont: { color: css("--muted") },
+      title: { ...(L[key].title || {}), font: { color: css("--ink-2"), size: 13 } } });
+    (L.annotations || []).forEach(a => a.font = { color: css("--ink-2"), size: 12 });
+    return f;
+  }
+
+  function draw(el) {
+    const fig = FIGS[el.dataset.fig];
+    if (!fig) { el.closest(".card").hidden = true; return; }
+    const f = themed(fig);
+    Plotly.react(el, f.data, f.layout, { displayModeBar: false, responsive: true });
+    el.dataset.drawn = "1";
+  }
+
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { draw(e.target); io.unobserve(e.target); }
+  }), { rootMargin: "300px" });
+  document.querySelectorAll(".chart").forEach(el => io.observe(el));
+
+  document.querySelectorAll("select[data-switch]").forEach(sel => sel.addEventListener("change", () => {
+    const el = sel.closest(".card").querySelector(".chart");
+    el.dataset.fig = `${sel.dataset.switch}_${sel.value}`;
+    draw(el);
+  }));
+
+  document.querySelectorAll("select[data-gates]").forEach(sel => sel.addEventListener("change", () => {
+    sel.closest(".card").querySelectorAll(".gates").forEach(g => g.hidden = g.dataset.model !== sel.value);
+  }));
+  document.querySelectorAll(".seg button[data-example]").forEach(btn => btn.addEventListener("click", () => {
+    const card = btn.closest(".card");
+    card.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    card.querySelectorAll(".loop").forEach(l => l.hidden = l.dataset.example !== btn.dataset.example);
+  }));
+
+  const redrawAll =() => document.querySelectorAll('.chart[data-drawn="1"]').forEach(draw);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawAll);
+  try { const t = localStorage.getItem("fg-theme"); if (t) root.dataset.theme = t; } catch {}
+  document.getElementById("theme").addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("fg-theme", root.dataset.theme); } catch {}
+    redrawAll();
+  });
+
+  // Highlight the section in view.
+  const links = [...document.querySelectorAll("nav a.link")];
+  const spy = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) links.forEach(a => a.classList.toggle("active", a.hash === "#" + e.target.id));
+  }), { rootMargin: "-40% 0px -55% 0px" });
+  document.querySelectorAll("main section[id]").forEach(s => spy.observe(s));
+})();
+</script>
+</body>
+</html>

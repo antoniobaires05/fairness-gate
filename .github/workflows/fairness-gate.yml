@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       champion:
-        description: "Champion model (blank = value in ml/fairness_thresholds.yaml)"
+        description: "Champion model (blank = value in ml/fairness_thresholds.yaml; vendor_a = ml/model_config.yaml)"
         type: choice
         default: ""
-        options: ["", vendor_a_logreg, vendor_b_gbm, vendor_a_mitigated]
+        options: ["", vendor_a, vendor_b_gbm, vendor_a_mitigated]
 
 permissions:
   contents: read
@@ -70,6 +70,19 @@ jobs:
         env:
           FAIRNESS_SQL_CONNECTION_STRING: ${{ secrets.FAIRNESS_SQL_CONNECTION_STRING }}
 
+      - name: Build results page
+        # Built for failing builds too: the page shows whatever the gate decided.
+        if: ${{ !cancelled() && hashFiles('ml/reports/hmda/comparison.json') != '' }}
+        run: |
+          pip install -r web/requirements.txt
+          python -m web.build --dataset hmda --out web/dist
+
+      - name: Upload results page for GitHub Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('web/dist/index.html') != '' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -77,3 +90,18 @@ jobs:
           name: fairness-reports
           path: ml/reports/
           if-no-files-found: ignore
+
+  publish:
+    # Needs Settings > Pages > Source = "GitHub Actions" (see docs/website.md).
+    needs: gate
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

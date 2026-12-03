@@ -33,7 +33,8 @@ defaults:
   # the build passes or fails on the champion's gate result. A challenger is
   # recommended for promotion only if it passes the gate and its accuracy is within
   # max_accuracy_drop of the champion's.
-  champion: vendor_a_logreg
+  # vendor_a = the model configured in ml/model_config.yaml (reported as vendor_a_<algo>).
+  champion: vendor_a
   challengers: [vendor_b_gbm, vendor_a_mitigated]
   max_accuracy_drop: 0.05
 

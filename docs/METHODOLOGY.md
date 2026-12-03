@@ -183,8 +183,8 @@ missing as its own category, then one-hot encoded.
 
 | Model | Type | Math / behavior |
 |---|---|---|
-| `vendor_a_logreg` (Vendor A, **default champion**) | Logistic regression | P(approve) = 1 / (1 + e^−(w·x + b)). Weights fitted by maximum likelihood (minimizing log-loss) with scikit-learn's default L2 penalty. Approve if P ≥ 0.5. |
-| `vendor_b_gbm` (Vendor B) | Histogram gradient boosting | 200 shallow trees (learning rate 0.05), each fitted to the gradient of the log-loss left by the previous trees, then summed. Captures non-linear interactions (e.g. high DTI is fine if LTV is low). |
+| `vendor_a_logreg` (Vendor A, **default champion**; algorithm set in `ml/model_config.yaml`, see §17) | Logistic regression | P(approve) = 1 / (1 + e^−(w·x + b)). Weights fitted by maximum likelihood (minimizing log-loss) with scikit-learn's default L2 penalty. Approve if P ≥ 0.5. |
+| `vendor_b_gbm` (Vendor B) | Histogram gradient boosting | Up to 200 shallow trees (learning rate 0.05; scikit-learn's automatic early stopping, on above 10,000 rows, stopped HMDA at 87), each fitted to the gradient of the log-loss left by the previous trees, then summed. Captures non-linear interactions (e.g. high DTI is fine if LTV is low). |
 | `vendor_a_mitigated` (mitigated challenger) | Vendor A + Fairlearn `ThresholdOptimizer` | Keeps Vendor A's scores but learns **group-specific (sometimes randomized) thresholds** that maximize accuracy subject to **equalized odds** (equal TPR and FPR across groups). Groups are the **intersection of all protected attributes** (e.g. `White|Not Hispanic|Male|under 62`); intersections with < 100 training rows are pooled. Its "probability" is the chance the randomized threshold approves, so its AUC (0.638) isn't comparable to the others. |
 
 ---
@@ -541,3 +541,67 @@ deleted.
 Open from the same review: there is no separate validation split (70/30 train/test).
 A 60/20/20 train/validation/test split would let the champion/challenger decision
 use validation data and keep the test set for the final gate.
+
+---
+
+## 17. Config-driven model and the 8-gate view (2026-10-30)
+
+**Why:** the inputs that define a model run (data file, features, algorithm,
+hyperparameters) were hardcoded. They now live in one file, `ml/model_config.yaml`,
+which local runs and CI both read. Changing it and pushing starts a new model and
+gate run. A React + Express control panel was considered and set aside to keep the
+project simple. The config file plus validation gives the same control without a
+second stack.
+
+**What changed**
+- `ml/model_config.yaml`: `dataset_file`, `features` (raw HMDA column names),
+  `model.algorithm` (`logistic_regression` | `random_forest`) and
+  `model.hyperparameters`. The seed stays fixed at 42 and is rejected if added.
+- `ml/config.py` validates before any training and reports every problem at once
+  (exit code 2). Features are checked against an allow-list (`FEATURE_CATALOG`, the
+  same 11 features as before) and a block-list with reasons (`BLOCKED_COLUMNS` in
+  `ml/ingest_hmda.py`): protected attributes, post-decision leakage (`action_taken`,
+  `denial_reason-*`, `interest_rate`, `rate_spread`, loan costs, `purchaser_type`,
+  `hoepa_status`), race proxies (`census_tract`, `county_code`, `derived_msa-md`,
+  `tract_*`), and lender-process fields. Example:
+  ```
+  ERROR model config is invalid:
+    - features: 'denial_reason-1' is not allowed -- leakage: only recorded for denied applications
+    - features: 'derived_race' is not allowed -- protected attribute: used only to audit fairness, never to decide
+  ```
+- Vendor A (the champion) is built from the config. Reports name it
+  `vendor_a_<algo>`, so the default config still produces `vendor_a_logreg`, and its
+  results are **bit-for-bit identical** to §8.1. `vendor_a_mitigated` wraps whatever
+  Vendor A is. In `fairness_thresholds.yaml` the champion is now `vendor_a`.
+- `random_forest` runs with `n_jobs=1`. With parallel trees, the probabilities
+  changed in the 16th decimal place between runs (the order in which trees are summed
+  varies), which broke the reproducibility test.
+- `ml/compare.py` prints each model's **8-gate grid** (2 gated metrics × 4
+  attributes, PASS/FAIL with value and limit). In CI it appends the same grid to the
+  GitHub Actions job summary.
+- `train.summarize` adds overall precision and recall.
+- Results page: "Eight checks, one verdict" (8-gate tiles per model), "How the model
+  learns" (two real test applicants walked through predict → compare (log-loss) →
+  update → repeat), and a "supervised setup done correctly" checklist.
+
+**Terminology:** the second gated metric is **equalized odds** (TPR gap *and* FPR
+gap), not equal opportunity (TPR gap only). Vendor A's failures all come from the
+FPR half, so gating only equal opportunity would hide them.
+
+**Random forest as Vendor A** (300 trees, `min_samples_leaf` 5, same split):
+
+| Model | Accuracy | AUC | Approves | Gates passed |
+|---|---|---|---|---|
+| vendor_a_rf (champion) | 0.897 | 0.865 | 93.9% | 7 of 8 (EOD race 0.117) |
+| vendor_b_gbm | 0.900 | 0.865 | 93.6% | 6 of 8 |
+| vendor_a_mitigated (on the forest) | 0.873 | 0.736 | 89.6% | 6 of 8 (EOD race 0.137, sex 0.118) |
+
+Decision: keep and escalate. No challenger passes.
+
+**Finding: ThresholdOptimizer does not transfer to a random forest here.** It fits
+its group thresholds on the forest's scores for the *training* rows. A forest
+scores its own training rows far more confidently than new applicants, so
+thresholds that equalize error rates in training don't equalize them on the test
+set. Logistic regression doesn't overfit that way, so mitigation works there (8 of
+8). The fix is the validation split already listed in §16 (60/20/20): fit the
+thresholds on validation rows.

@@ -31,10 +31,13 @@ class Dataset:
 DATASET_NAMES = ("hmda",)
 
 
-def load_dataset(name: str) -> Dataset:
-    """Load a dataset by name. Only 'hmda' exists."""
+def load_dataset(name: str, config=None) -> Dataset:
+    """Load a dataset by name. Only 'hmda' exists. Which file and which features come
+    from ml/model_config.yaml (or `config`, an ml.config.ModelConfig)."""
     if name == "hmda":
         from ml import ingest_hmda
+        from ml.config import load_model_config
 
-        return ingest_hmda.load_dataset()
+        config = config or load_model_config()
+        return ingest_hmda.load_dataset(config.dataset_path, list(config.features))
     raise ValueError(f"unknown dataset '{name}' (known: {', '.join(DATASET_NAMES)})")

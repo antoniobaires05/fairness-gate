@@ -4,12 +4,15 @@ fairness gate on each, and recommend whether to keep or replace the champion.
 Usage:
     python -m ml.compare [--dataset hmda] [--champion NAME] [--thresholds PATH]
 
-Champion, challengers and max_accuracy_drop come from ml/fairness_thresholds.yaml.
+Champion, challengers and max_accuracy_drop come from ml/fairness_thresholds.yaml;
+"vendor_a" there means the model configured in ml/model_config.yaml.
 A challenger is recommended only if it passes the gate AND its accuracy is within
 max_accuracy_drop of the champion's; among those, the most accurate wins.
 
 Writes ml/reports/<dataset>/comparison.json and comparison.csv (one row per model),
-plus each model's predictions.csv and fairness_report.json.
+plus each model's predictions.csv and fairness_report.json. Prints each model's gate
+grid (gated metric x protected attribute, PASS/FAIL); in GitHub Actions the same grid
+goes to the run's job summary page.
 
 Exit code is the CHAMPION's gate result (0 pass, 1 fail, 2 config error): the build
 reflects the model actually in production. Challenger results are advisory.
@@ -37,13 +40,15 @@ from ml.fairness_eval import (
     new_run_id,
     run_gate,
 )
-from ml.models import MODELS
+from ml.config import ConfigError, load_model_config
+from ml.models import MODELS, build_model, resolve_name
 
 DEFAULT_DATASET = "hmda"
 
 
-def load_policy(path: Path, dataset: str) -> dict:
-    """Champion/challenger settings: defaults merged with the dataset's section."""
+def load_policy(path: Path, dataset: str, config=None) -> dict:
+    """Champion/challenger settings: defaults merged with the dataset's section, with
+    model names resolved to their report names ("vendor_a" -> "vendor_a_<algo>")."""
     raw = yaml.safe_load(Path(path).read_text()) or {}
     merged = {**(raw.get("defaults") or {}), **((raw.get("datasets") or {}).get(dataset) or {})}
     policy = {
@@ -51,9 +56,11 @@ def load_policy(path: Path, dataset: str) -> dict:
         "challengers": list(merged.get("challengers") or []),
         "max_accuracy_drop": float(merged.get("max_accuracy_drop", 0.0)),
     }
-    for name in [policy["champion"], *policy["challengers"]]:
-        if name not in MODELS:
-            raise GateConfigError(f"{path}: unknown model '{name}' (known: {', '.join(MODELS)})")
+    try:
+        policy["champion"] = resolve_name(policy["champion"], config)
+        policy["challengers"] = [resolve_name(m, config) for m in policy["challengers"]]
+    except ValueError as e:
+        raise GateConfigError(f"{path}: {e}") from None
     return policy
 
 
@@ -82,16 +89,18 @@ def decide(rows: list[dict], champion: str, max_accuracy_drop: float) -> dict:
 
 def compare(dataset_name: str, thresholds_path: Path = THRESHOLDS_PATH,
             champion: str | None = None) -> tuple[list[dict], dict]:
+    config = load_model_config()
     thresholds = load_thresholds(thresholds_path, dataset_name)
-    policy = load_policy(thresholds_path, dataset_name)
-    champion = champion or policy["champion"]
+    policy = load_policy(thresholds_path, dataset_name, config)
+    try:
+        champion = resolve_name(champion, config) if champion else policy["champion"]
+    except ValueError as e:
+        raise GateConfigError(str(e)) from None
     # When the champion is overridden, the configured champion becomes a challenger.
     candidates = [policy["champion"], *policy["challengers"]]
     challengers = [m for m in dict.fromkeys(candidates) if m != champion]
-    if champion not in MODELS:
-        raise GateConfigError(f"unknown champion '{champion}'")
 
-    dataset = ingest.load_dataset(dataset_name)
+    dataset = ingest.load_dataset(dataset_name, config)
     run_id = new_run_id()  # shared by every model in this build
     rows = []
     for role, name in [("champion", champion), *[("challenger", m) for m in challengers]]:
@@ -104,13 +113,14 @@ def compare(dataset_name: str, thresholds_path: Path = THRESHOLDS_PATH,
             "dataset": dataset_name,
             "model": name,
             "role": role,
-            "description": MODELS[name].description,
+            "description": build_model(name, dataset, config=config).description,
             **train.summarize(predictions),
             "gate_passed": not failures,
             "n_failures": len(failures),
             "failures": [format_failure(f) for f in failures],
             "gated_metrics": {k: {"value": r["value"], "ci_lower": r["ci_lower"],
-                                  "ci_upper": r["ci_upper"], "passed": r["passed"]}
+                                  "ci_upper": r["ci_upper"], "passed": r["passed"],
+                                  "threshold": r["threshold"]}
                               for k, r in gated.items()},
         })
     return rows, decide(rows, champion, policy["max_accuracy_drop"])
@@ -157,6 +167,66 @@ def write_outputs(rows: list[dict], decision: dict, dataset_name: str) -> Path:
     return out_dir
 
 
+def gate_grid(row: dict) -> tuple[list[str], list[str], dict]:
+    """(metrics, attributes, {(metric, attribute): gate}) from a model's summary row,
+    in the order they were gated."""
+    cells = {tuple(k.split("@", 1)): v for k, v in row["gated_metrics"].items()}
+    metrics = list(dict.fromkeys(m for m, _ in cells))
+    attributes = list(dict.fromkeys(a for _, a in cells))
+    return metrics, attributes, cells
+
+
+def _cell(gate: dict | None, passed_mark: str, failed_mark: str) -> str:
+    if gate is None:
+        return "n/a"
+    if gate["passed"]:
+        return f"{passed_mark} {gate['value']:.3f}"
+    return f"{failed_mark} {gate['value']:.3f} > {gate['threshold']:.2f}"
+
+
+def _headline(row: dict) -> str:
+    _, _, cells = gate_grid(row)
+    passed = sum(bool(g["passed"]) for g in cells.values())
+    return f"{row['model']} ({row['role']}): {passed} of {len(cells)} gates passed"
+
+
+def print_gates(rows: list[dict]) -> None:
+    """One grid per model: gated metric x protected attribute. ASCII only, so it prints
+    on a Windows console too."""
+    for r in rows:
+        metrics, attributes, cells = gate_grid(r)
+        print(f"\n{_headline(r)}")
+        print(f"  {'':30s}" + "".join(f"{a:>20s}" for a in attributes))
+        for m in metrics:
+            line = "".join(f"{_cell(cells.get((m, a)), 'PASS', 'FAIL'):>20s}" for a in attributes)
+            print(f"  {m:30s}{line}")
+
+
+def gate_summary_markdown(rows: list[dict], decision: dict) -> str:
+    """The same grids as Markdown, for the GitHub Actions job summary."""
+    champ = next(r for r in rows if r["role"] == "champion")
+    verdict = "passed" if champ["gate_passed"] else "FAILED"
+    out = [f"## Fairness gate {verdict} for champion `{champ['model']}`", "",
+           f"**Decision:** {decision['action']} `{decision['model']}` -- {decision['reason']}", ""]
+    for r in rows:
+        metrics, attributes, cells = gate_grid(r)
+        out += [f"### {_headline(r)}", "",
+                "| gate | " + " | ".join(attributes) + " |",
+                "|---|" + "---|" * len(attributes)]
+        for m in metrics:
+            out.append(f"| {m} | " + " | ".join(
+                _cell(cells.get((m, a)), "✅", "❌") for a in attributes) + " |")
+        out.append("")
+    return "\n".join(out)
+
+
+def write_step_summary(rows: list[dict], decision: dict) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(gate_summary_markdown(rows, decision) + "\n")
+
+
 def print_table(rows: list[dict], decision: dict) -> None:
     print(f"\n{'model':22s} {'role':10s} {'accuracy':>8s} {'auc':>6s} {'approve':>7s}  gate")
     for r in rows:
@@ -172,18 +242,20 @@ def print_table(rows: list[dict], decision: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Champion vs. challenger fairness comparison.")
     parser.add_argument("--dataset", choices=ingest.DATASET_NAMES, default=DEFAULT_DATASET)
-    parser.add_argument("--champion", choices=list(MODELS), default=None,
-                        help="override the champion from the thresholds file")
+    parser.add_argument("--champion", default=None,
+                        help=f"override the champion from the thresholds file ({', '.join(MODELS)})")
     parser.add_argument("--thresholds", type=Path, default=THRESHOLDS_PATH)
     args = parser.parse_args(argv)
     try:
         rows, decision = compare(args.dataset, args.thresholds, args.champion)
-    except GateConfigError as e:
+    except (GateConfigError, ConfigError) as e:
         print(f"ERROR {e}", file=sys.stderr)
         return 2
 
     out_dir = write_outputs(rows, decision, args.dataset)
+    print_gates(rows)
     print_table(rows, decision)
+    write_step_summary(rows, decision)
     print(f"wrote {out_dir / 'comparison.json'} and comparison.csv")
     champ = next(r for r in rows if r["role"] == "champion")
     if not champ["gate_passed"]:

@@ -24,7 +24,8 @@ import pandas as pd
 
 from ml.ingest import Dataset
 
-DEFAULT_PATH = Path(__file__).resolve().parents[1] / "data" / "raw" / "hmda" / "hmda_2024_DE.csv"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "hmda"
+DEFAULT_PATH = DATA_DIR / "hmda_2024_DE.csv"
 
 SEED = 42
 SAMPLE_SIZE = 50_000  # learning-plan target; Delaware 2024 has fewer rows, so all are kept
@@ -68,6 +69,61 @@ CATEGORICAL_FEATURES = [
     "has_coapplicant",     # second income on the application
 ]
 PROTECTED = ["race", "ethnicity", "sex", "age_group"]
+
+# Raw HMDA columns that may be chosen as features in ml/model_config.yaml, mapped to the
+# feature build_features() derives from each. This is an allow-list: anything not here
+# is rejected, and BLOCKED_COLUMNS explains the columns people most often reach for.
+FEATURE_CATALOG = {
+    "loan_amount": "log_loan_amount",
+    "income": "log_income",
+    "property_value": "log_property_value",
+    "loan_to_value_ratio": "loan_to_value_ratio",
+    "debt_to_income_ratio": "debt_to_income_ratio",
+    "loan_term": "loan_term",
+    "loan_type": "loan_type",
+    "loan_purpose": "loan_purpose",
+    "conforming_loan_limit": "conforming_loan_limit",
+    "preapproval": "preapproval",
+    "co-applicant_age": "has_coapplicant",  # only "is there a co-applicant", never the age
+}
+
+_PROTECTED_REASON = "protected attribute: used only to audit fairness, never to decide"
+_LEAKAGE_REASON = "leakage: only known after the lending decision"
+_PROXY_REASON = "race proxy: location stands in for race (redlining risk)"
+_PROCESS_REASON = "lender process, not applicant information"
+
+# column (or prefix ending in "*") -> (category, reason)
+BLOCKED_COLUMNS = {
+    **{c: ("protected", _PROTECTED_REASON) for c in (
+        "derived_race", "derived_ethnicity", "derived_sex", "applicant_age",
+        "applicant_age_above_62", "co-applicant_age_above_62",
+        "applicant_race-*", "co-applicant_race-*", "applicant_ethnicity-*",
+        "co-applicant_ethnicity-*", "applicant_sex", "co-applicant_sex",
+        "applicant_race_observed", "co-applicant_race_observed",
+        "applicant_ethnicity_observed", "co-applicant_ethnicity_observed",
+        "applicant_sex_observed", "co-applicant_sex_observed")},
+    "action_taken": ("leakage", "leakage: this is the decision itself (the label)"),
+    "denial_reason-*": ("leakage", "leakage: only recorded for denied applications"),
+    "purchaser_type": ("leakage", "leakage: only non-zero for loans that were originated"),
+    **{c: ("leakage", _LEAKAGE_REASON) for c in (
+        "interest_rate", "rate_spread", "total_loan_costs", "total_points_and_fees",
+        "origination_charges", "discount_points", "lender_credits", "hoepa_status")},
+    **{c: ("proxy", _PROXY_REASON) for c in (
+        "census_tract", "county_code", "derived_msa-md", "tract_*",
+        "ffiec_msa_md_median_family_income")},
+    **{c: ("process", _PROCESS_REASON) for c in (
+        "lei", "aus-*", "submission_of_application", "initially_payable_to_institution",
+        "applicant_credit_score_type", "co-applicant_credit_score_type")},
+}
+
+
+def blocked_reason(column: str) -> tuple[str, str] | None:
+    """(category, reason) if a raw column may never be a feature, else None."""
+    for pattern, verdict in BLOCKED_COLUMNS.items():
+        if column == pattern or (pattern.endswith("*") and column.startswith(pattern[:-1])):
+            return verdict
+    return None
+
 
 # Debt-to-income is reported in bins below 36% and above 49%, exact from 36-49.
 DTI_BINS = {"<20%": 15.0, "20%-<30%": 25.0, "30%-<36%": 33.0, "50%-60%": 55.0, ">60%": 65.0}
@@ -147,13 +203,17 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[tuple[str, int]]]:
     return frame.reset_index(drop=True), log
 
 
-def load_dataset(path: str | Path = DEFAULT_PATH) -> Dataset:
+def load_dataset(path: str | Path = DEFAULT_PATH, columns: list[str] | None = None) -> Dataset:
+    """Cleaned HMDA data using the features derived from `columns` (raw HMDA names;
+    default: the whole FEATURE_CATALOG). ml.config validates `columns` before this runs."""
+    columns = list(FEATURE_CATALOG) if columns is None else columns
+    features = [FEATURE_CATALOG[c] for c in columns]
     frame, _ = clean(load_raw(path))
     return Dataset(
         name="hmda",
-        frame=frame,
-        numeric_features=NUMERIC_FEATURES,
-        categorical_features=CATEGORICAL_FEATURES,
+        frame=frame[features + PROTECTED + ["approved"]],
+        numeric_features=[f for f in NUMERIC_FEATURES if f in features],
+        categorical_features=[f for f in CATEGORICAL_FEATURES if f in features],
         protected=PROTECTED,
     )
 

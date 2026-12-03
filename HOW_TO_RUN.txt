@@ -1,0 +1,151 @@
+FAIRNESS GATE - HOW TO RUN
+CSC 499 Senior Capstone, Fall 2026
+==========================================================================
+
+This project is a CI/CD "fairness gate": it trains credit-approval models on
+public mortgage data (HMDA, Delaware 2024), measures fairness across race,
+ethnicity, sex and age groups, and FAILS the build when a fairness metric
+crosses its threshold. Full write-up: docs/METHODOLOGY.md
+
+The Python environment and the dataset are not included in this zip (they are
+large and rebuildable). The steps below recreate them. Windows + PowerShell
+commands are shown; total time is about 5-10 minutes.
+
+
+--------------------------------------------------------------------------
+STEP 1 - Install Python 3.12 or newer (skip if already installed)
+--------------------------------------------------------------------------
+Python is NOT installed from the Control Panel. Download it from:
+
+    https://www.python.org/downloads/
+
+Run the installer and TICK "Add python.exe to PATH" on the first screen.
+Check it worked by opening PowerShell and running:
+
+    python --version
+
+It must say 3.12 or higher (the pinned numpy version requires it).
+
+
+--------------------------------------------------------------------------
+STEP 2 - Open PowerShell in the unzipped folder
+--------------------------------------------------------------------------
+Unzip the file, open the "fairness-gate" folder in File Explorer, click the
+address bar, type  powershell  and press Enter. (Or: right-click inside the
+folder -> "Open in Terminal".) All commands below are run from this folder.
+
+
+--------------------------------------------------------------------------
+STEP 3 - Create a virtual environment and install the packages
+--------------------------------------------------------------------------
+    python -m venv .venv
+    .\.venv\Scripts\python -m pip install -r ml\requirements.txt
+    .\.venv\Scripts\python -m pip install -r web\requirements.txt
+
+(The second install is only needed for the results web page in Step 7.)
+
+
+--------------------------------------------------------------------------
+STEP 4 - Download the dataset (about 18 MB, public data)
+--------------------------------------------------------------------------
+Source: CFPB / FFIEC HMDA Data Browser, Delaware, 2024.
+
+    New-Item -ItemType Directory -Force data\raw\hmda
+    Invoke-WebRequest "https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=DE&years=2024" -OutFile data\raw\hmda\hmda_2024_DE.csv
+
+Or open that URL in a browser and save the file as:
+    data\raw\hmda\hmda_2024_DE.csv
+
+
+--------------------------------------------------------------------------
+STEP 5 - Run the unit tests
+--------------------------------------------------------------------------
+    .\.venv\Scripts\python -m pytest ml\tests warehouse\tests
+
+All tests should pass.
+
+
+--------------------------------------------------------------------------
+STEP 6 - Run the pipeline and the fairness gate
+--------------------------------------------------------------------------
+Clean the data (prints how many rows each filter keeps):
+
+    .\.venv\Scripts\python -m ml.ingest_hmda
+
+Train all three models, gate each one, and compare champion vs. challenger:
+
+    .\.venv\Scripts\python -m ml.compare --dataset hmda
+
+EXPECTED: with the default champion (vendor_a_logreg) the gate FAILS and the
+command ends with exit code 1, printing which metric and group crossed the
+threshold. That failure is the point of the project - it is what blocks the
+build in GitHub Actions.
+
+To see a PASSING build, make the bias-mitigated model the champion:
+
+    .\.venv\Scripts\python -m ml.compare --dataset hmda --champion vendor_a_mitigated
+
+Results are written to ml\reports\hmda\ (predictions, fairness_report.json,
+comparison.csv / comparison.json).
+
+Thresholds can be changed in ml\fairness_thresholds.yaml and the model
+settings in ml\model_config.yaml.
+
+
+--------------------------------------------------------------------------
+STEP 7 (optional) - Build the results web page
+--------------------------------------------------------------------------
+    .\.venv\Scripts\python -m web.build --dataset hmda --out web\dist
+
+Then open web\dist\index.html in a browser.
+
+
+--------------------------------------------------------------------------
+TRY THE GITHUB ACTION (the fairness gate in CI)
+--------------------------------------------------------------------------
+Repository: https://github.com/antoniobaires05/fairness-gate
+
+The workflow (.github\workflows\fairness-gate.yml) runs Steps 3-7 automatically
+on every push: install, download data, tests, ingest, gate, warehouse load,
+results page. The build turns red when the champion model fails a fairness
+threshold.
+
+To see past runs: open the repo -> "Actions" tab -> click any run. Open the
+"gate" job to see the log and the 8-gate fairness grid in the job summary.
+
+To start a run yourself (requires collaborator "Write" access):
+  1. Actions tab -> "fairness-gate" in the left list.
+  2. Click "Run workflow" (right side).
+  3. Pick a champion and click the green "Run workflow" button:
+       vendor_a            -> build FAILS (biased model blocked)
+       vendor_a_mitigated  -> build PASSES (bias-mitigated model)
+       (blank)             -> uses the champion in ml/fairness_thresholds.yaml
+  4. Refresh after a few seconds; the run takes a few minutes.
+
+Without Write access, fork the repo ("Fork" button, top right), open the
+Actions tab of your fork and enable workflows, then follow steps 1-4 there.
+In a fork the Azure SQL load step is skipped automatically, because the
+database connection string is stored as a GitHub Secret in the original
+repository only.
+
+
+--------------------------------------------------------------------------
+NOT RUNNABLE FROM THIS ZIP (shown in the presentation / docs instead)
+--------------------------------------------------------------------------
+- Azure SQL data warehouse (warehouse\etl.py, warehouse\schema.sql): loading
+  needs a database connection string, which is kept in a GitHub Secret and is
+  intentionally NOT included. See docs\azure_setup.md.
+- Power BI dashboard (dashboard\FairnessGates.pbix): opens in Power BI Desktop
+  (free, Microsoft Store) and shows the last saved data. Refreshing it needs a
+  database login, which is not included. See docs\powerbi_dashboard.md.
+
+
+--------------------------------------------------------------------------
+FOLDER GUIDE
+--------------------------------------------------------------------------
+ml\          data cleaning, models, fairness metrics, the gate, tests
+warehouse\   Azure SQL star schema and ETL loader
+web\         results web page builder
+dashboard\   Power BI dashboard
+docs\        methodology, data decisions, setup guides
+.github\     CI workflow (the fairness gate in GitHub Actions)

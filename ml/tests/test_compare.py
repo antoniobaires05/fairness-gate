@@ -4,6 +4,7 @@ import pytest
 
 from ml import compare, ingest_hmda, train
 from ml.fairness_eval import GateConfigError
+from ml.models import resolve_name
 
 
 def row(model, role, accuracy, passed):
@@ -47,8 +48,50 @@ def test_promotes_more_accurate_passing_challenger():
 
 def test_repo_policy_loads():
     policy = compare.load_policy(compare.THRESHOLDS_PATH, "hmda")
-    assert policy["champion"] == "vendor_a_logreg"
+    assert policy["champion"] == resolve_name("vendor_a")  # the model in ml/model_config.yaml
     assert "vendor_a_mitigated" in policy["challengers"]
+
+
+# --- the 8-gate grid -------------------------------------------------------------------
+
+
+def gated_row(model="vendor_a_logreg", role="champion", failing=("equalized_odds_difference@race",)):
+    metrics = ["demographic_parity_difference", "equalized_odds_difference"]
+    attributes = ["race", "ethnicity", "sex", "age_group"]
+    gates = {f"{m}@{a}": {"value": 0.15 if f"{m}@{a}" in failing else 0.05, "ci_lower": 0.0,
+                          "ci_upper": 0.2, "passed": f"{m}@{a}" not in failing, "threshold": 0.1}
+             for m in metrics for a in attributes}
+    return {"model": model, "role": role, "gate_passed": not failing, "gated_metrics": gates}
+
+
+def test_gate_grid_is_metrics_by_attributes():
+    metrics, attributes, cells = compare.gate_grid(gated_row())
+    assert metrics == ["demographic_parity_difference", "equalized_odds_difference"]
+    assert attributes == ["race", "ethnicity", "sex", "age_group"]
+    assert len(cells) == 8
+
+
+def test_printed_grid_counts_and_marks_failures(capsys):
+    compare.print_gates([gated_row()])
+    out = capsys.readouterr().out
+    assert "7 of 8 gates passed" in out
+    assert out.count("PASS") == 7 and "FAIL 0.150 > 0.10" in out
+    out.encode("ascii")  # prints on a Windows console
+
+
+def test_step_summary_written_only_in_github_actions(tmp_path, monkeypatch):
+    rows = [gated_row(), gated_row("vendor_a_mitigated", "challenger", failing=())]
+    decision = {"action": "promote", "model": "vendor_a_mitigated", "reason": "test"}
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    compare.write_step_summary(rows, decision)  # no-op locally
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    compare.write_step_summary(rows, decision)
+    text = summary.read_text(encoding="utf-8")
+    assert "Fairness gate FAILED for champion `vendor_a_logreg`" in text
+    assert "8 of 8 gates passed" in text
+    assert text.count("❌") == 1 and text.count("✅") == 15
 
 
 def test_unknown_model_in_policy_rejected(tmp_path):
@@ -66,13 +109,13 @@ def test_exit_code_follows_champion(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "REPORTS_DIR", tmp_path)
     assert compare.main(["--dataset", "hmda"]) == 1  # vendor A fails on HMDA
     result = json.loads((tmp_path / "hmda" / "comparison.json").read_text())
-    assert {m["model"] for m in result["models"]} == {
-        "vendor_a_logreg", "vendor_b_gbm", "vendor_a_mitigated"}
+    vendor_a = resolve_name("vendor_a")
+    assert {m["model"] for m in result["models"]} == {vendor_a, "vendor_b_gbm", "vendor_a_mitigated"}
     assert sum(m["role"] == "champion" for m in result["models"]) == 1
     assert (tmp_path / "hmda" / "comparison.csv").exists()
     # one build = one run id, shared by every model's report (the warehouse's DimRun key)
     run = result["run"]
-    assert run["champion"] == "vendor_a_logreg" and run["build_passed"] is False
+    assert run["champion"] == vendor_a and run["build_passed"] is False
     for m in result["models"]:
         report = json.loads((tmp_path / "hmda" / m["model"] / "fairness_report.json").read_text())
         assert {r["run_id"] for r in report} == {run["run_id"]}
