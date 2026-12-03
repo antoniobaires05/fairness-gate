@@ -3,6 +3,14 @@
 # data/* (not data/) so the README exception below can take effect.
 data/*
 !data/README.md
+# Exception: the pinned HMDA file every published result comes from. The CFPB
+# republishes files, so CI uses this copy instead of a fresh download
+# (docs/METHODOLOGY.md section 19). Checked by SHA-256 in the workflow.
+!data/raw/
+data/raw/*
+!data/raw/hmda/
+data/raw/hmda/*
+!data/raw/hmda/hmda_2024_DE.csv
 *.asc
 *.zip
 

@@ -5,8 +5,8 @@
 # The random seed is fixed at 42 for reproducibility and is not set here.
 # Thresholds and champion/challenger policy live in ml/fairness_thresholds.yaml.
 
-# HMDA file for one state and one year, in data/raw/hmda/. CI downloads it from HMDA_URL in
-# .github/workflows/fairness-gate.yml -- change both together.
+# HMDA file for one state and one year, in data/raw/hmda/. It is committed, and CI checks its
+# SHA-256 (HMDA_SHA256 in .github/workflows/fairness-gate.yml) -- change both together.
 dataset_file: hmda_2024_DE.csv
 
 # Raw HMDA columns to use as features (ml/ingest_hmda.py FEATURE_CATALOG lists them all).

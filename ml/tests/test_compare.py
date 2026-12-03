@@ -50,6 +50,36 @@ def test_repo_policy_loads():
     policy = compare.load_policy(compare.THRESHOLDS_PATH, "hmda")
     assert policy["champion"] == resolve_name("vendor_a")  # the model in ml/model_config.yaml
     assert "vendor_a_mitigated" in policy["challengers"]
+    assert policy["max_approval_rate"] == 0.99 and policy["min_auc"] == 0.55
+
+
+# --- degenerate-model guard --------------------------------------------------------
+
+POLICY = {"max_approval_rate": 0.99, "min_auc": 0.55}
+
+
+def test_approving_everyone_is_degenerate():
+    # Approve-all: every group's TPR and FPR are 1, so every fairness gap is 0.
+    reasons = compare.degenerate_reasons({"approval_rate": 1.0, "roc_auc": 0.5}, POLICY)
+    assert len(reasons) == 2
+    assert "approves 100.0%" in reasons[0] and "AUC 0.500" in reasons[1]
+
+
+def test_denying_everyone_is_degenerate():
+    reasons = compare.degenerate_reasons({"approval_rate": 0.0, "roc_auc": 0.8}, POLICY)
+    assert reasons and "denying everyone" in reasons[0]
+
+
+@pytest.mark.parametrize("rate,auc", [(0.943, 0.638), (0.952, 0.808), (0.99, 0.55)])
+def test_real_models_are_not_degenerate(rate, auc):
+    # 0.943 / 0.638 is the mitigated model in the paper; limits themselves are allowed.
+    assert compare.degenerate_reasons({"approval_rate": rate, "roc_auc": auc}, POLICY) == []
+
+
+def test_degenerate_model_is_flagged_in_the_grid_headline():
+    r = {**gated_row(failing=()), "degenerate": True, "gate_passed": False,
+         "approval_rate": 1.0, "roc_auc": 0.5}
+    assert "DEGENERATE (approves 100.0%, AUC 0.500)" in compare._headline(r)
 
 
 # --- the 8-gate grid -------------------------------------------------------------------

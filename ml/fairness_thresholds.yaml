@@ -38,6 +38,13 @@ defaults:
   challengers: [vendor_b_gbm, vendor_a_mitigated]
   max_accuracy_drop: 0.05
 
+  # Degenerate-model guard. Approving (or denying) almost everyone makes every group's
+  # error rates equal, so such a model would pass every fairness gate while making no
+  # real decisions. A model fails the gate if it approves more than max_approval_rate
+  # (or fewer than 1 - max_approval_rate) of applicants, or if its AUC is below min_auc.
+  max_approval_rate: 0.99
+  min_auc: 0.55
+
 datasets:
   # HMDA, one state and year (see docs/hmda_data_decisions.md).
   hmda:

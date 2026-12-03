@@ -46,15 +46,15 @@ STEP 3 - Create a virtual environment and install the packages
 
 
 --------------------------------------------------------------------------
-STEP 4 - Download the dataset (about 18 MB, public data)
+STEP 4 - The dataset (already included, nothing to download)
 --------------------------------------------------------------------------
-Source: CFPB / FFIEC HMDA Data Browser, Delaware, 2024.
+Source: CFPB / FFIEC HMDA Data Browser, Delaware, 2024, at
+    data\raw\hmda\hmda_2024_DE.csv  (about 18 MB, public data)
 
-    New-Item -ItemType Directory -Force data\raw\hmda
-    Invoke-WebRequest "https://ffiec.cfpb.gov/v2/data-browser-api/view/csv?states=DE&years=2024" -OutFile data\raw\hmda\hmda_2024_DE.csv
-
-Or open that URL in a browser and save the file as:
-    data\raw\hmda\hmda_2024_DE.csv
+Do NOT replace it with a fresh download. The CFPB has republished the 2024
+Delaware file since this study, and the new version gives different results.
+This exact copy is the one every number in the paper and poster comes from;
+GitHub Actions checks its SHA-256 fingerprint on every run.
 
 
 --------------------------------------------------------------------------
@@ -106,7 +106,7 @@ TRY THE GITHUB ACTION (the fairness gate in CI)
 Repository: https://github.com/antoniobaires05/fairness-gate
 
 The workflow (.github\workflows\fairness-gate.yml) runs Steps 3-7 automatically
-on every push: install, download data, tests, ingest, gate, warehouse load,
+on every push: install, verify the data file, tests, ingest, gate, warehouse load,
 results page. The build turns red when the champion model fails a fairness
 threshold.
 

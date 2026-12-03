@@ -9,6 +9,11 @@ Champion, challengers and max_accuracy_drop come from ml/fairness_thresholds.yam
 A challenger is recommended only if it passes the gate AND its accuracy is within
 max_accuracy_drop of the champion's; among those, the most accurate wins.
 
+A degenerate model -- one that approves more than max_approval_rate (or fewer than
+1 - max_approval_rate) of applicants, or ranks them with AUC below min_auc -- fails the
+gate whatever its fairness gaps are: approving everyone makes every group's error
+rates equal, so it would otherwise pass every fairness gate (docs/METHODOLOGY.md s18).
+
 Writes ml/reports/<dataset>/comparison.json and comparison.csv (one row per model),
 plus each model's predictions.csv and fairness_report.json. Prints each model's gate
 grid (gated metric x protected attribute, PASS/FAIL); in GitHub Actions the same grid
@@ -55,6 +60,8 @@ def load_policy(path: Path, dataset: str, config=None) -> dict:
         "champion": merged.get("champion"),
         "challengers": list(merged.get("challengers") or []),
         "max_accuracy_drop": float(merged.get("max_accuracy_drop", 0.0)),
+        "max_approval_rate": float(merged.get("max_approval_rate", 0.99)),
+        "min_auc": float(merged.get("min_auc", 0.55)),
     }
     try:
         policy["champion"] = resolve_name(policy["champion"], config)
@@ -62,6 +69,25 @@ def load_policy(path: Path, dataset: str, config=None) -> dict:
     except ValueError as e:
         raise GateConfigError(f"{path}: {e}") from None
     return policy
+
+
+def degenerate_reasons(summary: dict, policy: dict) -> list[str]:
+    """Why a model is useless however its fairness gaps look, else []. A model that
+    approves (or denies) almost everyone has near-equal error rates in every group, so
+    it passes every fairness gate while making no real decisions."""
+    rate, auc = summary["approval_rate"], summary["roc_auc"]
+    hi, min_auc = policy["max_approval_rate"], policy["min_auc"]
+    reasons = []
+    if rate > hi:
+        reasons.append(f"DEGENERATE: approves {rate:.1%} of applicants (max {hi:.0%}) -- "
+                       "equal error rates from approving everyone is not fairness")
+    elif rate < 1 - hi:
+        reasons.append(f"DEGENERATE: approves {rate:.1%} of applicants (min {1 - hi:.0%}) -- "
+                       "equal error rates from denying everyone is not fairness")
+    if auc < min_auc:
+        reasons.append(f"DEGENERATE: AUC {auc:.3f} < {min_auc:.2f} -- "
+                       "the model barely ranks applicants better than chance")
+    return reasons
 
 
 def decide(rows: list[dict], champion: str, max_accuracy_drop: float) -> dict:
@@ -108,16 +134,20 @@ def compare(dataset_name: str, thresholds_path: Path = THRESHOLDS_PATH,
         report = train.predictions_path(dataset_name, name).parent / "fairness_report.json"
         records, failures = run_gate(predictions, thresholds, report, dataset_name, name, run_id)
         gated = {r["metric"] + "@" + r["attribute"]: r for r in records if r["gated"]}
+        summary = train.summarize(predictions)
+        degenerate = degenerate_reasons(summary, policy)
         rows.append({
             "run_id": run_id,
             "dataset": dataset_name,
             "model": name,
             "role": role,
             "description": build_model(name, dataset, config=config).description,
-            **train.summarize(predictions),
-            "gate_passed": not failures,
-            "n_failures": len(failures),
-            "failures": [format_failure(f) for f in failures],
+            **summary,
+            # A degenerate model fails the gate even if every fairness gap is in limits.
+            "gate_passed": not failures and not degenerate,
+            "degenerate": bool(degenerate),
+            "n_failures": len(failures) + len(degenerate),
+            "failures": [format_failure(f) for f in failures] + degenerate,
             "gated_metrics": {k: {"value": r["value"], "ci_lower": r["ci_lower"],
                                   "ci_upper": r["ci_upper"], "passed": r["passed"],
                                   "threshold": r["threshold"]}
@@ -187,7 +217,9 @@ def _cell(gate: dict | None, passed_mark: str, failed_mark: str) -> str:
 def _headline(row: dict) -> str:
     _, _, cells = gate_grid(row)
     passed = sum(bool(g["passed"]) for g in cells.values())
-    return f"{row['model']} ({row['role']}): {passed} of {len(cells)} gates passed"
+    flag = (f" -- DEGENERATE (approves {row['approval_rate']:.1%}, AUC {row['roc_auc']:.3f}): fails"
+            if row.get("degenerate") else "")
+    return f"{row['model']} ({row['role']}): {passed} of {len(cells)} gates passed{flag}"
 
 
 def print_gates(rows: list[dict]) -> None:

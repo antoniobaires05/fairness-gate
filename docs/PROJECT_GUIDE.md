@@ -27,10 +27,10 @@ The pipeline is the product; the model is intentionally simple.
 - `web/build.py`, `web/template.html` — public results page (pandas + Plotly) built from `ml/reports/`, deployed to GitHub Pages by CI. See `docs/website.md`.
 - `docs/METHODOLOGY.md` — **read first when resuming**: full project record (pipeline, models and math, decisions, errors and fixes, commits, results, open items).
 - `pipeline/run_gate.js` — Node orchestration/summary (later).
-- `data/` — gitignored. Never commit datasets.
+- `data/` — gitignored, except the pinned `data/raw/hmda/hmda_2024_DE.csv` (committed on purpose so results reproduce; SHA-256 checked in CI). Don't commit other datasets.
 
 ## Dataset
-**HMDA, one state and one year** (from the FFIEC/CFPB Data Browser) is the only dataset; the file is chosen by `dataset_file` in `ml/model_config.yaml` (currently Delaware 2024, `hmda_2024_DE.csv`). Approved = `action_taken` 1 or 2, denied = 3; drop 4 withdrawn, 5 incomplete, 6 purchased, 7/8 preapproval. Adding or swapping a dataset should only touch the ingest layer (`ml/ingest.py` + `ml/ingest_hmda.py`). CI downloads one file (`HMDA_URL` in the workflow); change it together with `dataset_file`.
+**HMDA, one state and one year** (from the FFIEC/CFPB Data Browser) is the only dataset; the file is chosen by `dataset_file` in `ml/model_config.yaml` (currently Delaware 2024, `hmda_2024_DE.csv`). Approved = `action_taken` 1 or 2, denied = 3; drop 4 withdrawn, 5 incomplete, 6 purchased, 7/8 preapproval. Adding or swapping a dataset should only touch the ingest layer (`ml/ingest.py` + `ml/ingest_hmda.py`). The file is committed and CI checks its SHA-256 (`HMDA_SHA256` in the workflow); to change data, replace the file and update the hash and `dataset_file` together.
 
 South German Credit was the early prototype and was removed from the pipeline on 2026-10-16 to keep the project to one dataset (it is still in git history). Do not reintroduce it.
 

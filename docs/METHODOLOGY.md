@@ -41,7 +41,7 @@ the models are intentionally simple stand-ins for third-party "vendor" models a
 lender might buy.
 
 On every push or manual run, GitHub Actions:
-1. downloads the data,
+1. verifies the pinned HMDA data file (SHA-256),
 2. runs the unit tests,
 3. cleans HMDA mortgage data,
 4. trains three vendor models on the same split,
@@ -103,7 +103,8 @@ python -m warehouse.etl --dataset hmda --init-schema                 # load late
 pytest ml/tests warehouse/tests
 ```
 
-Data files are gitignored. HMDA goes in `data/raw/hmda/hmda_2024_DE.csv`. CI downloads it.
+Data files are gitignored, except the pinned HMDA file `data/raw/hmda/hmda_2024_DE.csv`,
+which is committed so every run uses the exact data behind the published results (§19).
 
 VS Code has local (gitignored) run configurations in `.vscode/launch.json`, e.g.
 "HMDA: champion vs challenger (gate)" and "HMDA: champion = mitigated (passing
@@ -366,7 +367,7 @@ Workflow `fairness-gate` runs on push, pull request, and **workflow_dispatch** (
 
 | Step | Detail |
 |---|---|
-| Fetch dataset | HMDA from the CFPB API; a hash change (`305649…2e30`) is only a **warning**, since CFPB can republish. |
+| Verify pinned dataset | the committed HMDA file must match SHA-256 `305649…2e30`, or the build **fails** (§19). Until 2026-12-02 CI downloaded the file from the CFPB API and only warned on a hash change. |
 | Unit tests | `pytest ml/tests warehouse/tests` (runs with real data, so the real-file tests run too) |
 | Ingest HMDA | prints the row funnel |
 | Champion vs challenger + fairness gate | `python -m ml.compare --dataset hmda [--champion X]`; exit code = champion's gate |
@@ -652,3 +653,37 @@ models this makes the winner's score slightly optimistic.
 **Future work:** more data (several states or years) so a validation split has
 enough rows per group, or cross-fitting (tune thresholds with k-fold
 cross-validation inside the 70% training set).
+
+---
+
+## 19. Pinned dataset and the degenerate-model guard (2026-12-02)
+
+**What happened:** after §18, CI run #20 (same code as the laptop) gave different
+results from the paper: champion 6 of 8, Vendor B **8 of 8 and promoted**, and the
+mitigated model 8 of 8 with **every gap 0.000**. The cause was the data, not the
+code. CI downloaded the Delaware 2024 file fresh from the CFPB on every run and only
+*warned* when its SHA-256 changed. The CFPB has republished that file (new hash
+`82672845…ecd84`), so CI was auditing different applicants from the original
+`305649…2e30` file that every published result comes from.
+
+**Fix 1: pin the dataset.** The original file (downloaded 2026-10-15, still on the
+development machine with the matching hash) is committed at
+`data/raw/hmda/hmda_2024_DE.csv`. It is the one exception in `.gitignore`, and
+`.gitattributes` marks it binary so Windows line-ending conversion can't change its
+bytes. The workflow no longer downloads anything. Its "Verify pinned dataset" step
+**fails the build** if the hash differs. Moving to newer data is now a deliberate,
+visible change: replace the file, update `HMDA_SHA256`, re-run, re-report.
+Reproducibility (requirement 17) needs fixed data as much as fixed seeds.
+
+**Fix 2: the degenerate-model guard.** On the republished data, the mitigated
+model's thresholds collapsed to approving everyone, the same trap as the 40/30/30
+setting in §18. Approving everyone makes every group's TPR and FPR equal to 1, so all
+eight fairness gates pass. `ml/compare.py` now marks a model **degenerate** if it
+approves more than `max_approval_rate` (0.99) or fewer than 1 − 0.99 of applicants,
+or if its AUC is below `min_auc` (0.55); both are in `fairness_thresholds.yaml`. A
+degenerate model **fails the gate** whatever its gaps are, cannot be promoted, and
+its grid headline says why. Real models are far from the limits: the paper's
+mitigated model approves 94.3% with AUC 0.638.
+
+**Results on the pinned data are unchanged** (§8.1): champion fails 3 gates, the
+mitigated model passes 8 of 8 and is recommended.
