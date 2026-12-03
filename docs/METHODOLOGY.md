@@ -538,7 +538,7 @@ Removed: South German Credit (ingest code, CI download, tests, config section) a
 contain `vendor_c_biased` rows; the dashboard slicer lists it until those builds are
 deleted.
 
-Open from the same review: there is no separate validation split (70/30 train/test).
+Open from the same review: there is no separate validation split (70/30 train/test); tried in §18.
 A 60/20/20 train/validation/test split would let the champion/challenger decision
 use validation data and keep the test set for the final gate.
 
@@ -603,5 +603,50 @@ its group thresholds on the forest's scores for the *training* rows. A forest
 scores its own training rows far more confidently than new applicants, so
 thresholds that equalize error rates in training don't equalize them on the test
 set. Logistic regression doesn't overfit that way, so mitigation works there (8 of
-8). The fix is the validation split already listed in §16 (60/20/20): fit the
-thresholds on validation rows.
+8). The validation split listed in §16 was tried and did not work on this data (§18).
+
+---
+
+## 18. Validation split: tried and reverted (2026-12-02)
+
+**Why it was tried:** the professor review (§16) asked for train / validate / test,
+and §17 showed that tuning the mitigated model's thresholds on training rows fails
+for a random forest. A validation split would let the thresholds be tuned on rows
+the model never trained on.
+
+**What a validation set is needed for here:** only for things chosen from data.
+Vendor A (logistic regression) has fixed hyperparameters, so nothing is tuned.
+Vendor B's early stopping already holds out 10% of its training rows internally.
+The only data-driven choice outside the training fit is the mitigated model's
+group thresholds.
+
+**What was tried** (test set unchanged: the same 4,954 rows in every case; numbers
+are for `vendor_a_mitigated`):
+
+| Split (train / validation / test) | Min rows per group | Accuracy | Approves | AUC | Gates passed |
+|---|---|---|---|---|---|
+| **70 / - / 30, thresholds tuned on train (kept)** | 100 | 0.846 | 94.3% | 0.638 | **8 of 8** |
+| 50 / 20 / 30 | 100 | 0.851 | 96.0% | 0.606 | 6 of 8 (EOD race 0.116, age 0.121) |
+| 40 / 30 / 30 | 100 | 0.854 | 97.3% | 0.600 | 7 of 8 (EOD age 0.100) |
+| 40 / 30 / 30 | 50 | 0.848 | **100%** | 0.500 | 8 of 8, **degenerate** |
+| 50 / 20 / 30, balanced-accuracy objective | 100 | 0.820 | 85.1% | 0.679 | 4 of 8 |
+| 40 / 30 / 30, balanced-accuracy objective | 100 / 50 | 0.62-0.75 | 58-74% | 0.74 | 3-4 of 8 |
+
+**Finding:** with 1,650-2,500 validation rows, the small groups (Black, Asian,
+Hispanic, 62+) have too few rows for reliable thresholds. Mitigation either missed
+race and age by up to 0.02, or collapsed to approving every applicant. Approving
+everyone makes every group's TPR and FPR equal to 1, so every gap is 0 and the gate
+"passes" while the model is useless (AUC 0.5, accuracy = the approval base rate).
+That setting was rejected. **Lesson: a passing gate is not enough; check the
+approval rate and AUC too.**
+
+**Decision:** keep the 70/30 split with thresholds tuned on the training rows.
+It works for logistic regression (its scores on training rows match its scores on
+new applicants, and the untouched test set confirms 8 of 8). The champion's failing
+results are honest held-out numbers either way, because the test rows are never used
+for fitting. Champion-vs-challenger is decided on test results; with three fixed
+models this makes the winner's score slightly optimistic.
+
+**Future work:** more data (several states or years) so a validation split has
+enough rows per group, or cross-fitting (tune thresholds with k-fold
+cross-validation inside the 70% training set).

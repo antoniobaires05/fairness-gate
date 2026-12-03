@@ -119,10 +119,13 @@ class VendorBGBM(_SklearnModel):
 class VendorAMitigated(CreditModel):
     """Vendor A + group-specific thresholds chosen to equalize TPR and FPR.
 
-    Vendor A is fit on the training rows; the thresholds are fit on the validation rows.
-    Fitting thresholds on the training rows works for logistic regression but not for a
-    model that scores its own training rows overconfidently (a random forest): there the
-    thresholds equalized error rates in training and not on new applicants."""
+    ml.train fits both Vendor A and the thresholds on the training rows (no separate
+    validation set; see docs/METHODOLOGY.md section 18). That works for logistic
+    regression, whose scores on its own training rows look like its scores on new
+    applicants. It does not work for a model that scores its training rows
+    overconfidently (a random forest): there the thresholds equalized error rates in
+    training and not on new applicants. Passing `validation` tunes the thresholds on
+    those rows instead."""
 
     name = "vendor_a_mitigated"
     description = "Vendor A + Fairlearn ThresholdOptimizer (equalized odds, intersectional)"

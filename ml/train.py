@@ -9,13 +9,15 @@ vendor_a_<algo> (e.g. vendor_a_logreg).
 Writes ml/reports/<dataset>/<model>/predictions.csv with one row per test example:
     row_id, y_true, y_pred, y_prob, <protected columns...>
 
-Split (stratified on the target, fixed seed): 50% train / 20% validation / 30% test.
-Every model is fit on the train rows; anything tuned after fitting (the mitigated
-model's group thresholds) is fit on the validation rows; the test rows are only
-scored. The test rows are exactly those of the original 70/30 split, so results stay
-comparable, and every model is scored on the same test rows (needed for champion vs.
-challenger). Protected columns are never model features (see ml/models.py); they
-are carried through so the predictions can be audited.
+Split (stratified on the target, fixed seed): 70% train / 30% test. Every model is
+fit on the train rows and scored on the same test rows (needed for champion vs.
+challenger); the test rows are never used for fitting or tuning. There is no separate
+validation set: Vendor A has fixed hyperparameters, Vendor B's early stopping holds
+out 10% of the train rows internally, and the mitigated model tunes its thresholds on
+the train rows. A 50/20/30 and a 40/30/30 validation split were tried and left too few
+rows per group to tune reliable thresholds (docs/METHODOLOGY.md, section 18).
+Protected columns are never model features (see ml/models.py); they are carried
+through so the predictions can be audited.
 """
 
 from __future__ import annotations
@@ -33,7 +35,6 @@ from ml.models import MODELS, CreditModel, build_model
 
 SEED = 42
 TEST_SIZE = 0.3
-VALIDATION_SIZE = 0.2  # share of ALL rows, carved out of the non-test 70%
 REPORTS_DIR = Path(__file__).resolve().parent / "reports"
 DEFAULT_DATASET = "hmda"
 DEFAULT_MODEL = "vendor_a"
@@ -43,27 +44,19 @@ def predictions_path(dataset: str, model: str) -> Path:
     return REPORTS_DIR / dataset / model / "predictions.csv"
 
 
-def split(dataset: Dataset, seed: int = SEED, test_size: float = TEST_SIZE,
-          validation_size: float = VALIDATION_SIZE):
-    """Stratified (train, validation, test) frames. The test set is split off first, so
-    it doesn't depend on validation_size."""
-    frame, target = dataset.frame, dataset.target
-    rest, test_df = train_test_split(
-        frame, test_size=test_size, random_state=seed, stratify=frame[target]
+def split(dataset: Dataset, seed: int = SEED, test_size: float = TEST_SIZE):
+    """Stratified train/test split on the target."""
+    frame = dataset.frame
+    return train_test_split(
+        frame, test_size=test_size, random_state=seed, stratify=frame[dataset.target]
     )
-    train_df, validation_df = train_test_split(
-        rest, test_size=validation_size / (1 - test_size), random_state=seed,
-        stratify=rest[target],
-    )
-    return train_df, validation_df, test_df
 
 
 def train(dataset: Dataset, model_name: str = DEFAULT_MODEL,
           seed: int = SEED) -> tuple[CreditModel, pd.DataFrame]:
-    """Fit on the train split (validation for post-fit tuning); return the model and
-    test-set predictions."""
-    train_df, validation_df, test_df = split(dataset, seed=seed)
-    model = build_model(model_name, dataset, seed).fit(train_df, validation_df)
+    """Fit on the train split; return the model and test-set predictions."""
+    train_df, test_df = split(dataset, seed=seed)
+    model = build_model(model_name, dataset, seed).fit(train_df)
 
     predictions = pd.DataFrame({
         "row_id": test_df.index,
