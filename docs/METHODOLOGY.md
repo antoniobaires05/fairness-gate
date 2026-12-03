@@ -632,8 +632,10 @@ are for `vendor_a_mitigated`):
 | 50 / 20 / 30, balanced-accuracy objective | 100 | 0.820 | 85.1% | 0.679 | 4 of 8 |
 | 40 / 30 / 30, balanced-accuracy objective | 100 / 50 | 0.62-0.75 | 58-74% | 0.74 | 3-4 of 8 |
 
-**Finding:** with 1,650-2,500 validation rows, the small groups (Black, Asian,
-Hispanic, 62+) have too few rows for reliable thresholds. Mitigation either missed
+**Finding:** the thresholds depend on FPR, which is computed from denied applicants
+only. The validation sets (3,303 or 4,953 rows) held just 503 or 754 denials, and
+split into intersectional groups that left a few dozen per group (e.g. Asian 27/42,
+Hispanic 43/60 denials), too few for reliable thresholds. Mitigation either missed
 race and age by up to 0.02, or collapsed to approving every applicant. Approving
 everyone makes every group's TPR and FPR equal to 1, so every gap is 0 and the gate
 "passes" while the model is useless (AUC 0.5, accuracy = the approval base rate).
