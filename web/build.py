@@ -24,6 +24,7 @@ from plotly.offline import get_plotlyjs_version
 from sklearn.metrics import log_loss, roc_auc_score, roc_curve
 
 from ml import ingest, train
+from ml.compare import THRESHOLDS_PATH, load_policy
 from ml.config import ALGORITHMS, load_model_config
 from ml.ingest_hmda import FEATURE_CATALOG, clean, load_raw
 from ml.models import SEED, build_model
@@ -225,7 +226,198 @@ def training_section(dataset) -> dict:
     _layout(fig, height=480, barmode="group", bargap=0.3, bargroupgap=0.1)
     fig.update_xaxes(title_text="Drop in test AUC when the feature is shuffled")
     figs["importance"] = _fig_json(fig)
+    figs |= _sigmoid_fig(fitted[VENDOR_A], test_df, dataset)
+    figs |= _boosting_figs(fitted["vendor_b_gbm"], train_df, test_df, dataset)
     return figs
+
+
+def _sigmoid_fig(model, test_df: pd.DataFrame, dataset) -> dict:
+    """Vendor A (logistic regression): the sigmoid, with real test applicants placed on it
+    at their own weighted sum w·x + b."""
+    if VENDOR_A != "vendor_a_logreg":
+        return {}
+    prep, clf = model.pipeline.named_steps["prep"], model.pipeline.named_steps["clf"]
+    z = clf.decision_function(prep.transform(test_df[dataset.features]))
+    y = test_df[dataset.target].to_numpy()
+    lo, hi = float(np.floor(min(z.min(), -4))), float(np.ceil(max(z.max(), 4)))
+    grid = np.linspace(lo, hi, 300)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=grid, y=1 / (1 + np.exp(-grid)), mode="lines", name="σ(z) = 1 / (1 + e⁻ᶻ)",
+                             line=dict(color="#898781", width=2), hoverinfo="skip"))
+    rng = np.random.default_rng(SEED)
+    for outcome, label, color in ((1, "Truly approved", SLOTS[0]), (0, "Truly denied", SLOTS[1])):
+        idx = np.flatnonzero(y == outcome)
+        idx = rng.choice(idx, size=min(len(idx), 500), replace=False)
+        p = 1 / (1 + np.exp(-z[idx]))
+        # Plotted at the actual label (1 or 0), jittered, so the overlap is visible.
+        band = outcome + rng.uniform(-0.035, 0.035, len(idx)) + (0.06 if outcome else -0.06)
+        fig.add_trace(go.Scatter(
+            x=z[idx], y=band, mode="markers", name=f"{label} (sample of {len(idx)})",
+            marker=dict(size=6, color=color, opacity=0.5, line=dict(width=0)), customdata=p,
+            hovertemplate="w·x + b = %{x:.2f}<br>P(approve) = <b>%{customdata:.2f}</b><extra>" + label + "</extra>",
+        ))
+    fig.add_hline(y=0.5, line=dict(color="#d03b3b", width=1.5, dash="dash"),
+                  annotation_text="approve if P ≥ 0.5", annotation_position="top left")
+    fig.add_vline(x=0, line=dict(color="#c3c2b7", width=1, dash="dot"))
+    _layout(fig, height=400)
+    fig.update_xaxes(title_text="z = w·x + b: the applicant's weighted sum of features")
+    fig.update_yaxes(title_text="P(approve) · dots at their actual label", range=[-0.14, 1.14],
+                     tickvals=[0, 0.25, 0.5, 0.75, 1])
+    return {"sigmoid": _fig_json(fig)}
+
+
+def _boosting_figs(model, train_df: pd.DataFrame, test_df: pd.DataFrame, dataset) -> dict:
+    """Vendor B: how much error is left for the next tree after each stage, and two real
+    applicants' scores as trees are added."""
+    prep, clf = model.pipeline.named_steps["prep"], model.pipeline.named_steps["clf"]
+    y_tr = train_df[dataset.target].to_numpy()
+    resid = [float(np.abs(y_tr - p[:, 1]).mean())
+             for p in clf.staged_predict_proba(prep.transform(train_df[dataset.features]))]
+    m = len(resid)
+    out = {"gbm_resid": {"r1": resid[0], "r2": resid[1], "rM": resid[-1], "M": m,
+                         "base": float(np.abs(y_tr - y_tr.mean()).mean())}}
+
+    X_te = prep.transform(test_df[dataset.features])
+    stages = np.stack([p[:, 1] for p in clf.staged_predict_proba(X_te)], axis=1)  # rows x trees
+    y_te = test_df[dataset.target].to_numpy()
+    final = stages[:, -1]
+    picks = [
+        ("A truly approved applicant", SLOTS[0], np.flatnonzero(y_te == 1)[np.argmax(final[y_te == 1])]),
+        ("A truly denied applicant", SLOTS[1], np.flatnonzero(y_te == 0)[np.argmin(final[y_te == 0])]),
+    ]
+    fig = go.Figure()
+    trees = np.arange(1, m + 1)
+    for label, color, i in picks:
+        fig.add_trace(go.Scatter(
+            x=trees, y=stages[i], name=label, mode="lines", line=dict(color=color, width=2),
+            hovertemplate="after %{x} trees<br>P(approve) <b>%{y:.3f}</b><extra>" + label + "</extra>",
+        ))
+    fig.add_hline(y=0.5, line=dict(color="#d03b3b", width=1.5, dash="dash"),
+                  annotation_text="cut-off 0.5", annotation_position="bottom right")
+    _layout(fig, height=340, hovermode="x unified")
+    fig.update_xaxes(title_text="Trees added so far")
+    fig.update_yaxes(title_text="P(approve)", range=[0, 1])
+    out["gbm_path"] = _fig_json(fig)
+    return out
+
+
+def mitigation_section(dataset) -> dict:
+    """Re-fit the mitigated model on the training split and chart the threshold each
+    intersectional group gets on Vendor A's score."""
+    train_df, _ = train.split(dataset)
+    m = build_model("vendor_a_mitigated", dataset).fit(train_df)
+    sizes = m._sensitive(train_df).value_counts()
+    rows = []
+    for group, rule in m.optimizer.interpolated_thresholder_.interpolation_dict.items():
+        t0 = max(float(rule["operation0"].threshold), 0.0)
+        t1 = max(float(rule["operation1"].threshold), 0.0)
+        p0, p1 = float(rule["p0"]), float(rule["p1"])
+        rows.append(dict(group=group, lo=min(t0, t1), hi=max(t0, t1), eff=p0 * t0 + p1 * t1,
+                         ignore=float(rule["p_ignore"]), n=int(sizes.get(group, 0))))
+    d = pd.DataFrame(rows).sort_values("eff")
+    short = {"Not Hispanic or Latino": "Not Hisp.", "Hispanic or Latino": "Hisp.",
+             "Black or African American": "Black", "NA": "not reported"}
+    d["label"] = [" · ".join(short.get(p, p) for p in g.split("|")) for g in d["group"]]
+
+    fig = go.Figure()
+    for _, r in d.iterrows():
+        fig.add_trace(go.Scatter(x=[r["lo"], r["hi"]], y=[r["label"]] * 2, mode="lines",
+                                 showlegend=False, line=dict(color="#c3c2b7", width=4), hoverinfo="skip"))
+    fig.add_trace(go.Scatter(
+        x=d["eff"], y=d["label"], mode="markers", name="Group's threshold (weighted average)",
+        marker=dict(size=10, color=SLOTS[2]),
+        customdata=np.stack([d["lo"], d["hi"], d["ignore"], d["n"]], axis=-1),
+        hovertemplate="%{y}<br>threshold ≈ <b>%{x:.2f}</b> (randomized between %{customdata[0]:.2f} "
+                      "and %{customdata[1]:.2f})<br>%{customdata[3]:,} training rows<extra></extra>",
+    ))
+    fig.add_vline(x=0.5, line=dict(color="#d03b3b", width=1.5, dash="dash"),
+                  annotation_text="Vendor A: 0.5", annotation_position="top left")
+    _layout(fig, height=110 + 24 * len(d))
+    fig.update_xaxes(title_text="Cut-off on Vendor A's score (bar: the two thresholds randomized between)",
+                     range=[0, 1])
+    return {"mitigation_thresholds": _fig_json(fig), "n_mitigation_groups": len(d)}
+
+
+def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], policy: dict) -> str:
+    """Champion vs. challengers, step by step: every model through the same gate, then the
+    rules ml/compare.py applies, with the branch this build took highlighted."""
+    models = comparison["models"]
+    champ = next(m for m in models if m["role"] == "champion")
+    drop = policy["max_accuracy_drop"]
+    floor = champ["accuracy"] - drop
+    rows = []
+    for m in models:
+        g = reports[m["model"]].query("metric in @GATED and group == 'all'")
+        passed, total = int(g["passed"].sum()), len(g)
+        gate_ok, within = bool(m["gate_passed"]), m["accuracy"] >= floor
+        if m["role"] == "champion":
+            status = ('<span class="status good">✓ passes: can stay</span>' if gate_ok else
+                      '<span class="status bad">✕ fails: build fails</span>')
+        elif gate_ok and within:
+            status = '<span class="status good">✓ qualifies</span>'
+        else:
+            why = "fails the gate" if not gate_ok else f"more than {drop * 100:.0f} points less accurate"
+            status = f'<span class="status bad">✕ out: {why}</span>'
+        degen = ' <span class="note">(degenerate)</span>' if m.get("degenerate") else ""
+        rows.append(f"""<tr><td><span class="sw" style="background:{MODEL_COLOR[m['model']]}"></span>{MODEL_LABEL[m['model']]}</td>
+          <td>{m['role']}</td><td class="num">{passed} / {total}{degen}</td>
+          <td class="num">{m['accuracy']:.1%}</td><td class="num">{'✓' if within else '✕'}</td><td>{status}</td></tr>""")
+
+    eligible = [m for m in models if m["role"] == "challenger" and m["gate_passed"] and m["accuracy"] >= floor]
+    best = max(eligible, key=lambda m: m["accuracy"], default=None)
+    c_ok = bool(champ["gate_passed"])
+    if best is None:
+        taken = "A" if c_ok else "D"
+    elif c_ok and champ["accuracy"] >= best["accuracy"]:
+        taken = "A"
+    else:
+        taken = "B" if c_ok else "C"
+    rules = [
+        ("A", "Champion passes, and no qualifying challenger is more accurate", "Keep the champion."),
+        ("B", "Champion passes, but a qualifying challenger is more accurate", "Promote that challenger."),
+        ("C", "Champion fails, and at least one challenger qualifies", "Promote the most accurate qualifying challenger."),
+        ("D", "Champion fails, and no challenger qualifies", "Keep the champion and escalate for human review: nothing safer is available."),
+    ]
+    rule_html = "".join(
+        f'<li class="{"taken" if k == taken else ""}"><span class="rk">{k}</span><div><b>{cond}</b>'
+        f'<span>→ {act}</span>{"<em>This build</em>" if k == taken else ""}</div></li>'
+        for k, cond, act in rules)
+    return f"""
+    <h4 class="cm-step"><span class="num">1</span>Every model goes through the same 8 gates</h4>
+    <p class="prose">Same training split, same {champ['n']:,} test applicants, same limits. A model also fails if it is
+    <i>degenerate</i>: approving more than {policy['max_approval_rate']:.0%} of applicants (or fewer than
+    {1 - policy['max_approval_rate']:.0%}), or ranking them with AUC below {policy['min_auc']:.2f}. Approving almost
+    everyone would make every group's error rates equal and pass every fairness gate without making real decisions.</p>
+    <div class="table-wrap"><table class="flowtbl">
+      <tr><th>Model</th><th>Role</th><th>Gates passed</th><th>Accuracy</th><th>Within {drop * 100:.0f} points of champion<br><small>(≥ {floor:.1%})</small></th><th>Result</th></tr>
+      {''.join(rows)}
+    </table></div>
+    <h4 class="cm-step"><span class="num">2</span>Apply the promotion rules</h4>
+    <p class="prose">A challenger <b>qualifies</b> only if it passes all 8 gates <b>and</b> its accuracy is within
+    {drop * 100:.0f} points of the champion's. Fairness can't be bought with a big drop in accuracy, and accuracy can't
+    buy an exception to fairness. Then one of four outcomes applies:</p>
+    <ol class="rules">{rule_html}</ol>"""
+
+
+def _mitigation_table(reports: dict[str, pd.DataFrame], comparison: dict) -> str:
+    """The 8 gated gaps, before (Vendor A) and after mitigation."""
+    acc = {m["model"]: m["accuracy"] for m in comparison["models"]}
+    if "vendor_a_mitigated" not in reports:
+        return ""
+    rows = []
+    for metric in GATED:
+        for attr in ATTR_LABEL:
+            cells = []
+            for name in (VENDOR_A, "vendor_a_mitigated"):
+                r = reports[name].query("metric == @metric and attribute == @attr and group == 'all'").iloc[0]
+                ok = bool(r["passed"])
+                cells.append(f'<td class="num">{r["value"]:.3f} <span class="status {"good" if ok else "bad"}">'
+                             f'{"✓" if ok else "✕"}</span></td>')
+            rows.append(f"<tr><td>{GATE_LABEL[metric][0]}</td><td>{ATTR_LABEL[attr]}</td>{''.join(cells)}</tr>")
+    rows.append(f'<tr class="acc"><td colspan="2">Accuracy</td><td class="num">{acc[VENDOR_A]:.1%}</td>'
+                f'<td class="num">{acc["vendor_a_mitigated"]:.1%}</td></tr>')
+    return (f'<table class="ba"><tr><th>Gate</th><th>Attribute</th><th>{MODEL_LABEL[VENDOR_A]}</th>'
+            f'<th>{MODEL_LABEL["vendor_a_mitigated"]}</th></tr>{"".join(rows)}</table>')
 
 
 def _feature_label(name: str) -> str:
@@ -462,6 +654,127 @@ def _gates_html(comparison: dict, reports: dict[str, pd.DataFrame]) -> tuple[str
     return "".join(grids), "".join(options)
 
 
+def _confusion_html(comparison: dict, preds: dict[str, pd.DataFrame],
+                    reports: dict[str, pd.DataFrame]) -> tuple[str, str]:
+    """Per-group confusion matrices for every (model, attribute), each followed by the
+    arithmetic that turns them into the two gated gaps and the gate verdict. Champion
+    and age start visible; the page's selects switch panels."""
+    roles = {m["model"]: m["role"] for m in comparison["models"]}
+    panels = []
+    for name in MODEL_ORDER:
+        for attr in ATTR_LABEL:
+            rows = preds[name].dropna(subset=[attr])
+            gates = reports[name].query("attribute == @attr and group == 'all' and metric in @GATED")
+            gates = gates.set_index("metric")
+            gated = {m: set(gates.loc[m, "groups_gated"] or []) for m in GATED}
+            if any(len(v) < 2 for v in gated.values()):
+                continue  # gap undefined with fewer than 2 gated groups; the gate tiles say so
+
+            stats = {}
+            for g, d in rows.groupby(rows[attr].astype(str)):
+                y, p = d["y_true"].astype(bool), d["y_pred"].astype(bool)
+                tp, fn = int((y & p).sum()), int((y & ~p).sum())
+                fp, tn = int((~y & p).sum()), int((~y & ~p).sum())
+                stats[g] = dict(n=len(d), tp=tp, fn=fn, fp=fp, tn=tn,
+                                sel=(tp + fp) / len(d),
+                                tpr=tp / (tp + fn) if tp + fn else np.nan,
+                                fpr=fp / (fp + tn) if fp + tn else np.nan)
+            order = sorted(stats, key=lambda g: -stats[g]["n"])
+
+            def extremes(rate, metric):
+                vals = {g: stats[g][rate] for g in order if g in gated[metric]}
+                hi, lo = max(vals, key=vals.get), min(vals, key=vals.get)
+                return hi, lo, vals[hi] - vals[lo]
+
+            def fmt(rate, metric):
+                hi, lo, gap = extremes(rate, metric)
+                return (f'{html.escape(hi)} <b>{stats[hi][rate]:.3f}</b> − {html.escape(lo)} '
+                        f'<b>{stats[lo][rate]:.3f}</b> = <b>{gap:.3f}</b>'), gap, (hi, lo)
+
+            dp, eo = gates.loc["demographic_parity_difference"], gates.loc["equalized_odds_difference"]
+            limit = float(dp["threshold"])
+            sel_txt, _, dp_pair = fmt("sel", "demographic_parity_difference")
+            tpr_txt, tpr_gap, tpr_pair = fmt("tpr", "equalized_odds_difference")
+            fpr_txt, fpr_gap, fpr_pair = fmt("fpr", "equalized_odds_difference")
+            eo_pair = fpr_pair if fpr_gap >= tpr_gap else tpr_pair
+            marks = {g: set() for g in order}
+            for g in dp_pair:
+                marks[g].add("sel")
+            for g in eo_pair:
+                marks[g].add("fpr" if fpr_gap >= tpr_gap else "tpr")
+
+            cards = []
+            for g in order:
+                s = stats[g]
+                in_dp = g in gated["demographic_parity_difference"]
+                in_eo = g in gated["equalized_odds_difference"]
+                tag = ("gated: both metrics" if in_eo else
+                       "gated: parity only (too few denials for odds)" if in_dp else
+                       "too small to gate (shown, not counted)")
+                rate = lambda k, v: (f'<span class="{"hit" if k in marks[g] else ""}">'
+                                     f'{"—" if pd.isna(v) else f"{v:.3f}"}</span>')
+                cards.append(f"""
+            <div class="cm{'' if in_dp else ' ungated'}">
+              <div class="cm-head"><b>{html.escape(g)}</b><span>n = {s['n']:,}</span></div>
+              <div class="cm-tag">{tag}</div>
+              <table class="cm-mx">
+                <tr><th></th><th>Model approves</th><th>Model denies</th></tr>
+                <tr><th>Lender approved</th><td class="ok">TP <b>{s['tp']:,}</b></td><td class="err">FN <b>{s['fn']:,}</b></td></tr>
+                <tr><th>Lender denied</th><td class="err">FP <b>{s['fp']:,}</b></td><td class="ok">TN <b>{s['tn']:,}</b></td></tr>
+              </table>
+              <dl class="cm-rates">
+                <div><dt>Selection</dt><dd>{rate('sel', s['sel'])}</dd></div>
+                <div><dt>TPR</dt><dd>{rate('tpr', s['tpr'])}</dd></div>
+                <div><dt>FPR</dt><dd>{rate('fpr', s['fpr'])}</dd></div>
+              </dl>
+            </div>""")
+
+            def verdict(r):
+                ok = bool(r["passed"])
+                return (f'<span class="status {"good" if ok else "bad"}">'
+                        f'{"✓ Pass" if ok else "✕ Fail"}</span> '
+                        f'<span class="cm-ci">{r["value"]:.3f} {"≤" if ok else ">"} {limit:.2f} · '
+                        f'95% CI {r["ci_lower"]:.3f}–{r["ci_upper"]:.3f}</span>')
+
+            dp_ok, eo_ok = bool(dp["passed"]), bool(eo["passed"])
+            driver = "false-positive" if fpr_gap >= tpr_gap else "true-positive"
+            if roles[name] == "champion":
+                consequence = ("Both gates pass for this attribute, so it does not block the build."
+                               if dp_ok and eo_ok else
+                               "This is the champion, so one failed gate is enough to <b>fail the "
+                               "build</b> and send the pipeline to look for a challenger that passes "
+                               '(<a href="#decision">decision below</a>).')
+            else:
+                consequence = ("Both gates pass for this attribute, which keeps this challenger "
+                               "eligible for promotion if it passes the other attributes too."
+                               if dp_ok and eo_ok else
+                               "A failed gate disqualifies this challenger: it cannot be promoted, "
+                               "whatever its accuracy.")
+            why = ""
+            if dp_ok and not eo_ok:
+                why = (f"<p class=\"cm-why\">Approval rates are close, so demographic parity passes. "
+                       f"But the {driver} rates are not: the model's mistakes fall unevenly, and "
+                       f"equalized odds catches what parity misses.</p>")
+
+            panels.append(f"""
+      <div class="cmset" data-model="{name}" data-attr="{attr}"{'' if (name == MODEL_ORDER[0] and attr == 'age_group') else ' hidden'}>
+        <h4 class="cm-step"><span class="num">1</span>Count each group's outcomes on the test set</h4>
+        <div class="cm-grid">{''.join(cards)}
+        </div>
+        <h4 class="cm-step"><span class="num">2</span>Turn the rates into the two gated gaps</h4>
+        <div class="cm-math">
+          <div><div class="cm-name">Demographic parity <small>largest gap in selection rate</small></div>
+            <p>{sel_txt}</p>{verdict(dp)}</div>
+          <div><div class="cm-name">Equalized odds <small>larger of the TPR gap and the FPR gap</small></div>
+            <p>TPR: {tpr_txt}<br>FPR: {fpr_txt}<br>max({tpr_gap:.3f}, {fpr_gap:.3f}) = <b>{max(tpr_gap, fpr_gap):.3f}</b></p>{verdict(eo)}</div>
+        </div>
+        <h4 class="cm-step"><span class="num">3</span>What the verdict means</h4>
+        {why}<p class="cm-why">{consequence}</p>
+      </div>""")
+    return "".join(panels), "".join(
+        f'<option value="{n}">{MODEL_LABEL[n]} ({roles[n]})</option>' for n in MODEL_ORDER)
+
+
 # Readable value of each engineered feature, for the worked training example.
 def _money(log_k: float, thousands: bool = False) -> str:
     v = np.expm1(log_k) * (1000 if thousands else 1)
@@ -567,6 +880,7 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         figs |= data_section(frame, funnel)
         dataset = ingest.load_dataset(dataset_name, config)
         figs |= training_section(dataset)
+        figs |= mitigation_section(dataset)
         features = [FEATURE_CATALOG[c] for c in config.features]
         n_train = len(train.split(dataset)[0])
         loop_html = _learning_loop_html(frame, preds[VENDOR_A], features, n_train,
@@ -575,6 +889,14 @@ def build(dataset_name: str, out_dir: Path) -> Path:
     figs |= inference_section(preds)
 
     gates_html, gate_options = _gates_html(comparison, reports)
+    confusion_html, confusion_options = _confusion_html(comparison, preds, reports)
+    resid = figs.pop("gbm_resid", None)
+    resid_vals = {}
+    for k in ("base", "r1", "r2", "rM"):
+        v = resid[k] if resid else None
+        resid_vals[f"gbm_{k}"] = f"{v:.3f}" if v is not None else "—"
+        resid_vals[f"gbm_{k}_w"] = f"{v / resid['base']:.0%}" if v is not None else "0%"
+    n_mit_groups = figs.pop("n_mitigation_groups", "each")
     run, decision = comparison["run"], comparison["decision"]
     champ = next(m for m in comparison["models"] if m["role"] == "champion")
     n_test = champ["n"]
@@ -603,6 +925,12 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         "n_features": len(config.features),
         "gates_html": gates_html,
         "gate_options": gate_options,
+        "confusion_html": confusion_html,
+        "confusion_options": confusion_options,
+        **resid_vals,
+        "n_mit_groups": n_mit_groups,
+        "mitigation_table": _mitigation_table(reports, comparison),
+        "decision_flow": _decision_flow_html(comparison, reports, load_policy(THRESHOLDS_PATH, dataset_name, config)),
         "training_note": "" if has_data else
             '<p class="note">Training charts need the raw HMDA file and were skipped in this build.</p>',
         "figs_json": json.dumps(figs, separators=(",", ":")).replace("</", "<\\/"),

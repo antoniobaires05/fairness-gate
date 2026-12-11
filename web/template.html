@@ -169,6 +169,118 @@ th { color: var(--muted); font-weight: 500; }
 .checks span { font-size: 14px; color: var(--ink-2); }
 .checks code { align-self: flex-start; font-size: 12px; }
 
+/* ML basics */
+blockquote.def { margin: 16px 0; padding: 14px 18px; border-left: 4px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; max-width: 820px; }
+blockquote.def p { margin: 0 0 10px; color: var(--ink-2); }
+blockquote.def cite { font-size: 13px; color: var(--muted); font-style: normal; }
+.mlsteps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin: 12px 0 4px; }
+.mlsteps figure { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.mlsteps svg { width: 100%; height: auto; }
+.mlsteps figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+.svg-t { font: 13px var(--font); fill: var(--ink-2); }
+.svg-arrow { font: 26px var(--font); fill: var(--muted); }
+.mlmap th { width: 110px; color: var(--ink); font-weight: 600; }
+.mlmap td { color: var(--ink-2); }
+h3 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: 1px; }
+/* Boosting diagram */
+.boost { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding: 8px 0 4px; }
+.bstage { flex: 1 1 200px; max-width: 260px; text-align: center; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--page); }
+.beq { font: italic 16px Georgia, "Times New Roman", serif; color: var(--ink); }
+.bstage .tree { width: 90px; height: 60px; margin: 6px auto; display: block; }
+.bfit { font: italic 14px Georgia, serif; color: var(--ink-2); }
+.bbar { height: 12px; border: 1.5px solid var(--ink-2); border-radius: 2px; margin: 8px auto 2px; width: 80%; }
+.bbar i { display: block; height: 100%; background: var(--bad); }
+.bnum { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bfit small.bm { display: block; font: 12px var(--font); color: var(--muted); }
+.bplus { font-size: 22px; color: var(--muted); font-weight: 600; }
+.checks.mit b { color: var(--ink); }
+table.ba .num { font-variant-numeric: tabular-nums; }
+table.ba tr.acc td { font-weight: 600; border-top: 2px solid var(--border); }
+
+/* About */
+.about { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
+.about > div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.about h4 { margin: 0 0 6px; font-size: 16px; }
+.about p, .about li { font-size: 14px; color: var(--ink-2); margin: 0; }
+.about ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+
+/* Fairness definition */
+.fair2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 16px 0; }
+.fair2 > div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.fair2 > div.chosen { border: 2px solid var(--accent); }
+.fair2 .rt { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.fair2 h4 { margin: 2px 0 4px; font-size: 18px; }
+.fair2 .q { font-style: italic; color: var(--ink-2); margin: 0 0 8px; }
+.fair2 dl { margin: 0; }
+.fair2 dt { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.fair2 dd { margin: 0; font-size: 14px; color: var(--ink-2); }
+.fair2 dd.good { color: var(--good-text); }
+.fair2 dd.bad { color: var(--bad); }
+.defbox { border-left: 4px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; padding: 14px 20px; max-width: 820px; }
+.defbox p, .defbox li { color: var(--ink-2); }
+.defbox ol { padding-left: 20px; margin: 6px 0; display: grid; gap: 6px; }
+.checks.why b { color: var(--ink); }
+.limits li { margin-bottom: 6px; max-width: 760px; }
+.refs { max-width: 820px; }
+
+ol.timeline { list-style: none; padding: 0; margin: 12px 0 16px; border-left: 2px solid var(--border); max-width: 820px; }
+ol.timeline li { display: flex; gap: 14px; padding: 8px 0 8px 16px; position: relative; color: var(--ink-2); font-size: 14px; }
+ol.timeline li::before { content: ""; position: absolute; left: -6px; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--axis); }
+ol.timeline li.key::before { background: var(--bad); }
+ol.timeline .when { flex: none; width: 96px; font-weight: 600; color: var(--ink); }
+ol.timeline b { color: var(--ink); }
+
+/* Champion vs challengers */
+.roles { display: grid; grid-template-columns: 1fr auto 1.4fr; gap: 12px; align-items: stretch; margin: 16px 0; }
+.roles > div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.roles .role-arrow { background: none; border: 0; align-self: center; color: var(--muted); font-weight: 600; padding: 0; }
+.roles .role-champ { border-top: 4px solid #2a78d6; }
+.roles .role-chal { border-top: 4px solid #1baf7a; }
+.roles .rt { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+.roles p { margin: 2px 0 10px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 720px) { .roles { grid-template-columns: 1fr; } .roles .role-arrow { text-align: center; } }
+.flowtbl .num { font-variant-numeric: tabular-nums; }
+.flowtbl small { font-weight: 400; }
+.flowtbl .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+ol.rules { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+ol.rules li { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--page); opacity: 0.6; }
+ol.rules li.taken { opacity: 1; border-color: var(--accent); border-width: 2px; }
+ol.rules .rk { flex: none; width: 26px; height: 26px; border-radius: 6px; background: var(--grid); display: grid; place-items: center; font-weight: 650; }
+ol.rules li.taken .rk { background: var(--accent); color: #fff; }
+ol.rules b { display: block; }
+ol.rules span { color: var(--ink-2); font-size: 14px; }
+ol.rules em { display: block; width: fit-content; margin-top: 4px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+#decision .decision { margin: 4px 0 12px; }
+
+/* Confusion matrix -> verdict */
+.cm-pick { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.cm-step { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 18px 0 10px; }
+.cm-step .num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.cm { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--page); }
+.cm.ungated { opacity: 0.6; border-style: dashed; }
+.cm-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.cm-head span, .cm-tag { color: var(--muted); font-size: 12px; }
+.cm-mx { margin: 8px 0 6px; font-size: 12px; table-layout: fixed; }
+.cm-mx th, .cm-mx td { padding: 4px 6px; border: 0; }
+.cm-mx th { font-weight: 500; font-size: 11px; }
+.cm-mx td { border-radius: 6px; font-size: 12px; color: var(--ink-2); }
+.cm-mx td b { display: block; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cm-mx td.ok { background: color-mix(in srgb, #2a78d6 14%, transparent); }
+.cm-mx td.err { background: color-mix(in srgb, #eb6834 16%, transparent); }
+.cm-mx { border-collapse: separate; border-spacing: 3px; }
+.cm-rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0; }
+.cm-rates dt { font-size: 11px; color: var(--muted); }
+.cm-rates dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cm-rates .hit { background: color-mix(in srgb, #eda100 30%, transparent); border-radius: 4px; padding: 0 4px; }
+.cm-math { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+.cm-math > div { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: var(--page); }
+.cm-name { font-weight: 620; }
+.cm-name small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.cm-math p { font-size: 14px; color: var(--ink-2); margin: 8px 0; font-variant-numeric: tabular-nums; }
+.cm-ci { font-size: 12px; color: var(--muted); }
+.cm-why { color: var(--ink-2); font-size: 15px; margin: 6px 0; }
+
 footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16px; color: var(--muted); font-size: 13px; text-align: center; }
 </style>
 </head>
@@ -176,14 +288,18 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 <nav class="top" aria-label="Sections">
   <div class="inner">
     <span class="brand">Fairness Gates</span>
+    <a class="link" href="#about">About</a>
+    <a class="link" href="#fairness">Fairness</a>
     <a class="link" href="#gates">Gates</a>
     <a class="link" href="#pipeline">Pipeline</a>
     <a class="link" href="#data">Data</a>
+    <a class="link" href="#basics">ML basics</a>
     <a class="link" href="#models">Models</a>
     <a class="link" href="#learning">Learning</a>
     <a class="link" href="#training">Training</a>
     <a class="link" href="#evaluation">Evaluation</a>
     <a class="link" href="#inference">Inference</a>
+    <a class="link" href="#errors">Errors → verdict</a>
     <a class="link" href="#decision">Decision</a>
     <a class="link" href="#methodology">Methodology</a>
     <button id="theme" type="button" aria-label="Toggle color theme">Theme</button>
@@ -201,6 +317,95 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
     <div class="tile"><div class="k">Recommendation</div><div class="v" style="text-transform:capitalize">{{decision_action}}</div><div class="s">{{decision_model}}</div></div>
     <div class="tile"><div class="k">Test applications audited</div><div class="v">{{n_test}}</div><div class="s">limit {{threshold}} on each gap</div></div>
   </div>
+</section>
+
+<section id="about">
+  <p class="eyebrow">About the project</p>
+  <h2>What the pipeline does, and why</h2>
+  <div class="about">
+    <div><h4>On HMDA 2024 Delaware</h4>
+      <p>The pipeline reads the public 2024 Home Mortgage Disclosure Act file for Delaware (48,786 applications) and checks its hash, so the data cannot change silently between runs. It keeps the 16,511 applications where a lender actually approved or denied a comparable home loan. It trains three credit models on 70% of them, scores the other {{n_test}}, and measures approval and error rates by race, ethnicity, sex and age. If the production model breaks a fairness limit, the build fails and the pipeline recommends a fairer alternative. Results go to an Azure SQL warehouse, a Power BI dashboard and this page.</p></div>
+    <div><h4>Practical goal</h4>
+      <p>Treat fairness like a failing test. A lender or model-risk team buying a vendor model gets the same audit on every change, automatically, with a pass/fail answer, a reproducible record of why, and a ready alternative when the answer is "fail". Nothing reaches production on a promise that someone checked it by hand.</p></div>
+    <div><h4>Research questions</h4>
+      <ul>
+        <li>Can a CI/CD gate turn fairness metrics into an enforceable release rule?</li>
+        <li>Is demographic parity enough? (Here it passes while equalized odds fails: similar approval rates can hide very uneven mistakes.)</li>
+        <li>How much accuracy does fairness cost? (Group thresholds pass all 8 gates for about 2 points of accuracy.)</li>
+        <li>How sure can we be? (Confidence intervals and minimum group sizes keep small groups from deciding the build on noise.)</li>
+      </ul></div>
+  </div>
+</section>
+
+<section id="fairness">
+  <p class="eyebrow">Definitions</p>
+  <h2>What "fair" means in this project</h2>
+  <p class="prose">Fairness is <b>sociotechnical</b>: it depends on the people affected, the laws that apply, and what the data can actually measure, not only on the math. Researchers have proposed many definitions, and several of them can't all hold at once. So a fairness audit has to say up front which definition it uses and why. The definitions fall into two families.</p>
+  <div class="fair2">
+    <div><div class="rt">Avenue 1</div><h4>Individual fairness</h4>
+      <p class="q">"Similar applicants should be treated similarly."</p>
+      <dl>
+        <dt>What it compares</dt><dd>Pairs of applicants. Two people who are alike in every way that matters for credit should get similar scores.</dd>
+        <dt>What it needs</dt><dd>A trusted measure of how similar two applicants are <i>for this decision</i> (Dwork et al., 2012).</dd>
+        <dt>Fit for HMDA</dt><dd class="bad">Weak. Public HMDA has no credit score, credit history, assets or employment data, so we can't defensibly say two applicants are "similar for credit". Any similarity measure we wrote would be our own guess at creditworthiness.</dd>
+      </dl></div>
+    <div class="chosen"><div class="rt">Avenue 2 · used here</div><h4>Group fairness</h4>
+      <p class="q">"No protected group should be systematically disadvantaged."</p>
+      <dl>
+        <dt>What it compares</dt><dd>Statistics across groups defined by a protected attribute: approval rates and error rates by race, ethnicity, sex and age.</dd>
+        <dt>What it needs</dt><dd>Each applicant's group and outcome, which HMDA records for exactly this purpose.</dd>
+        <dt>Fit for HMDA</dt><dd class="good">Strong. It can be measured from the data, checked with confidence intervals, and matches how fair-lending law looks at outcomes.</dd>
+      </dl></div>
+  </div>
+
+  <h3>Our definition</h3>
+  <div class="defbox">
+    <p>A credit model is <b>fair enough to ship</b> when, on applications it has never seen, for each of <b>race, ethnicity, sex and age</b>:</p>
+    <ol>
+      <li><b>Demographic parity:</b> approval rates of the best- and worst-treated groups differ by at most {{threshold}}, <i>and</i></li>
+      <li><b>Equalized odds:</b> among applicants the lender approved, the share the model approves (TPR), and among applicants the lender denied, the share the model still approves (FPR), each differ by at most {{threshold}} across groups.</li>
+    </ol>
+    <p class="note">Only groups with at least 100 test applicants (and 30 approved and 30 denied, for equalized odds) can fail the build. Smaller groups are reported with confidence intervals.</p>
+  </div>
+
+  <h3>Why we define it this way</h3>
+  <div class="checks why">
+    <div><b>Fair-lending law protects groups</b><span>The Equal Credit Opportunity Act and the Fair Housing Act bar lending discrimination on protected bases including race, national origin and sex (ECOA also covers age). Disparate-impact analysis compares outcomes across those groups. Our gated attributes are the ones HMDA records. <a href="#law-change">The federal rules on disparate impact changed in 2026 ↓</a></span></div>
+    <div><b>HMDA was built for group audits</b><span>Regulation C states that HMDA data exists partly to help identify possible discriminatory lending patterns. It records applicants' race, ethnicity, sex and age, but not the credit details individual fairness would need.</span></div>
+    <div><b>Two metrics, because one is not enough</b><span>Demographic parity checks outcomes alone, and a model can meet it by approving the wrong people in one group. Equalized odds checks that mistakes fall evenly (Hardt et al., 2016). On this data parity passes while equalized odds fails, which is exactly the gap a single metric would miss.</span></div>
+    <div><b>Both kinds of error matter</b><span>A false negative wrongly denies credit. A false positive approves a loan the lender judged too risky, which can set a borrower up for a loan they can't repay. Gating both TPR and FPR means neither kind of error may fall unevenly by group.</span></div>
+    <div><b>We had to choose among metrics</b><span>When groups' approval base rates differ, as they do in this data, equal error rates and equal calibration (a score meaning the same risk in every group) can't both hold (Chouldechova, 2017; Kleinberg et al., 2016). We prioritize equal error rates, because a wrongful denial is the harm fair-lending law targets.</span></div>
+    <div><b>Fairness through unawareness is not enough</b><span>We never give the model race, ethnicity, sex or age, and we drop location fields that act as proxies. But removing an attribute doesn't remove its correlates, so we still measure outcomes by group rather than assume blindness makes the model fair.</span></div>
+  </div>
+
+  <h3 id="law-change">A 2026 change in the law, and what it means here</h3>
+  <p class="prose">This project was built while federal fair-lending rules were changing. Disparate impact is the legal theory that a neutral-looking policy can be discriminatory if it produces unjustified gaps between protected groups. It is the legal counterpart of the group metrics we gate on.</p>
+  <ol class="timeline">
+    <li><span class="when">Before 2026</span><div><b>ECOA recognized disparate impact.</b> Regulation B and its official commentary included an "effects test": a creditor could violate ECOA through a practice with a disproportionate adverse effect on a protected group, even without intent, unless the practice met a legitimate business need that couldn't reasonably be achieved in a less disparate way.</div></li>
+    <li><span class="when">Apr 2025</span><div><b>Executive Order 14281</b> directed federal agencies to stop pursuing disparate-impact liability.</div></li>
+    <li><span class="when">Nov 2025</span><div><b>CFPB proposed</b> amending Regulation B to remove the effects test.</div></li>
+    <li><span class="when">Jan 2026</span><div><b>HUD proposed</b> rescinding its Fair Housing Act disparate-impact regulations, leaving the standard to the courts. As of the sources checked, this was still a proposal.</div></li>
+    <li class="key"><span class="when">Apr 22, 2026</span><div><b>CFPB final rule:</b> Regulation B now states that ECOA does <b>not</b> authorize disparate-impact liability, effective in mid-2026. Intentional discrimination is still prohibited, <i>including deliberately using a neutral factor as a proxy for a protected trait</i>.</div></li>
+  </ol>
+  <div class="checks why">
+    <div><b>What did not change</b><span>The CFPB rule covers ECOA only. Mortgage lending is also governed by the <b>Fair Housing Act</b>, where the Supreme Court recognized disparate-impact claims in <i>Texas Dept. of Housing v. Inclusive Communities</i> (2015), and by state fair-lending laws. Both still apply. The new rule is also expected to face legal challenges.</span></div>
+    <div><b>What it changes for this project</b><span>Under federal ECOA, a gap in approval or error rates is <b>no longer evidence of a violation on its own</b>. So the gate is no longer mainly an ECOA compliance check. It remains a fair-housing and state-law risk check, and a model-governance and ethics standard the lender chooses to hold itself to.</span></div>
+    <div><b>What it does not change</b><span>The <b>math</b>. Demographic parity and equalized odds measure the same thing they did before; only their legal weight moved. Our definition of fairness was never "whatever is illegal", so the 8 gates, the limits and the build rule stay as they are.</span></div>
+    <div><b>Why the gate is still useful under the new rule</b><span>Intentional proxy discrimination is still illegal. Large, unexplained group gaps are one of the main ways an auditor notices that a "neutral" feature is acting as a proxy for race or another protected trait. Measuring gaps is how a lender finds that before a regulator or plaintiff does.</span></div>
+    <div><b>The mitigated model needs more caution, not less</b><span>Vendor A · mitigated uses race, ethnicity, sex and age to choose each applicant's cut-off. That is a question of <b>disparate treatment</b> (intent), which the 2026 rule leaves fully prohibited, and the rule also narrowed special purpose credit programs. Promoting it would need legal review, whatever the gate says.</span></div>
+  </div>
+  <div class="defbox">
+    <p><b>Updated framing of our definition.</b> The metrics and limits are unchanged. What changes is why they are enforced: no longer "because federal ECOA treats group gaps as discrimination", but because <b>(1)</b> the Fair Housing Act and state laws may still do so for mortgages, <b>(2)</b> group gaps are the best available signal of proxy discrimination, which remains illegal, and <b>(3)</b> equal treatment of groups is a standard worth holding a credit model to, whether or not a regulator requires it.</p>
+  </div>
+  <p class="note refs">Sources: <a href="https://www.federalregister.gov/documents/2026/04/22/2026-07804/equal-credit-opportunity-act-regulation-b">Federal Register, Regulation B final rule (Apr 22, 2026)</a> · <a href="https://www.govinfo.gov/content/pkg/FR-2025-11-13/html/2025-19864.htm">CFPB proposed rule (Nov 13, 2025)</a> · <a href="https://www.federalregister.gov/documents/2026/01/14/2026-00590/huds-implementation-of-the-fair-housing-acts-disparate-impact-standard">HUD proposed rule (Jan 14, 2026)</a> · <a href="https://www.huschblackwell.com/newsandinsights/cfpb-finalizes-major-regulation-b-overhaul-disparate-impact-out-discouragement-narrowed-and-spcps-restricted">Husch Blackwell summary</a> · <a href="https://natlawreview.com/article/cfpb-final-rule-revises-ecoa-framework-narrows-disparate-impact-and-discouragement">National Law Review summary</a>. This is a summary for a research project, not legal advice.</p>
+
+  <h3>What this definition does not promise</h3>
+  <ul class="prose limits">
+    <li><b>It measures agreement with lenders, not true creditworthiness.</b> The label is the lender's past decision, which may itself be biased. Equalized odds here means "errors against historical decisions fall evenly", not "the model is right about who would repay".</li>
+    <li><b>Group fairness can still be unfair to individuals.</b> Two similar applicants in different groups can get different outcomes, especially under the mitigated model's group-specific thresholds.</li>
+    <li><b>The 0.10 limit is a policy choice, not a legal standard.</b> It is a common starting point and should be set with the lender and its compliance team.</li>
+  </ul>
+  <p class="note refs">References: Dwork et al., <a href="https://arxiv.org/abs/1104.3913">Fairness Through Awareness</a> (2012) · Hardt, Price &amp; Srebro, <a href="https://arxiv.org/abs/1610.02413">Equality of Opportunity in Supervised Learning</a> (2016) · Chouldechova, <a href="https://arxiv.org/abs/1703.00056">Fair Prediction with Disparate Impact</a> (2017) · Kleinberg, Mullainathan &amp; Raghavan, <a href="https://arxiv.org/abs/1609.05807">Inherent Trade-Offs in the Fair Determination of Risk Scores</a> (2016) · Selbst et al., <a href="https://doi.org/10.1145/3287560.3287598">Fairness and Abstraction in Sociotechnical Systems</a> (2019) · CFPB, <a href="https://www.consumerfinance.gov/rules-policy/regulations/1002/">Regulation B (ECOA)</a> and <a href="https://www.consumerfinance.gov/rules-policy/regulations/1003/">Regulation C (HMDA)</a>.</p>
 </section>
 
 <section id="gates">
@@ -253,17 +458,150 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
   <p class="prose note">Race, ethnicity, sex and age are <b>never model inputs</b>. They are audit columns, used only afterwards to compare groups. Census tract, county and other location fields are dropped as race proxies.</p>
 </section>
 
+<section id="basics">
+  <p class="eyebrow">Background</p>
+  <h2>What a machine learning model is</h2>
+  <blockquote class="def">
+    <p><b>Model:</b> “In general, any mathematical construct that processes input data and returns output. Phrased differently, a model is the set of parameters and structure needed for a system to make predictions. In <a href="https://developers.google.com/machine-learning/glossary#supervised-machine-learning">supervised machine learning</a>, a model takes an <a href="https://developers.google.com/machine-learning/glossary#example">example</a> as input and infers a <a href="https://developers.google.com/machine-learning/glossary#prediction">prediction</a> as output.”</p>
+    <p><b>Machine learning:</b> “ML is the process of <a href="https://developers.google.com/machine-learning/glossary#training">training</a> a piece of software, called a <a href="https://developers.google.com/machine-learning/glossary#model">model</a>, to make useful <a href="https://developers.google.com/machine-learning/glossary#prediction">predictions</a> or generate content.”</p>
+    <cite>Google, <a href="https://developers.google.com/machine-learning/glossary">Machine Learning Glossary</a> and <a href="https://developers.google.com/machine-learning/intro-to-ml">Intro to Machine Learning</a> (CC BY 4.0)</cite>
+  </blockquote>
+  <p class="prose">In supervised learning, the model learns from labeled examples, meaning examples where the right answer is already known. Training repeats three steps:</p>
+  <div class="mlsteps">
+    <figure>
+      <svg viewBox="0 0 420 130" role="img" aria-label="A labeled example goes into the model, which outputs a prediction">
+        <g transform="translate(10,45)">
+          <rect x="0" y="0" width="150" height="34" rx="4" fill="#2a78d6"/>
+          <g stroke="var(--surface)" stroke-width="2"><line x1="25" y1="0" x2="25" y2="34"/><line x1="50" y1="0" x2="50" y2="34"/><line x1="75" y1="0" x2="75" y2="34"/><line x1="100" y1="0" x2="100" y2="34"/><line x1="125" y1="0" x2="125" y2="34"/></g>
+          <rect x="150" y="0" width="28" height="34" rx="4" fill="#eda100"/>
+          <text x="89" y="56" text-anchor="middle" class="svg-t">Labeled example</text>
+        </g>
+        <text x="204" y="68" class="svg-arrow">→</text>
+        <g transform="translate(232,38)"><rect width="74" height="48" rx="8" fill="#eb6834"/><text x="37" y="72" text-anchor="middle" class="svg-t">Model</text></g>
+        <text x="318" y="68" class="svg-arrow">→</text>
+        <g transform="translate(350,36)"><polygon points="26,0 52,50 0,50" fill="#1baf7a"/><text x="26" y="74" text-anchor="middle" class="svg-t">Prediction</text></g>
+      </svg>
+      <figcaption><b>1. Predict.</b> The model takes one labeled example (features in blue, the known answer in yellow) and makes a prediction from the features alone.</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 420 130" role="img" aria-label="The prediction is compared with the actual label and the model is updated">
+        <g transform="translate(40,30)"><rect width="74" height="48" rx="8" fill="#eb6834"/>
+          <path d="M37 -14 a22 22 0 1 1 -21 15" fill="none" stroke="var(--ink-2)" stroke-width="3"/><polygon points="10,0 22,2 14,10" fill="var(--ink-2)"/>
+          <text x="37" y="72" text-anchor="middle" class="svg-t">Update model</text></g>
+        <text x="150" y="70" class="svg-arrow">←</text>
+        <rect x="190" y="10" width="200" height="110" rx="8" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/>
+        <polygon points="240,28 264,74 216,74" fill="#1baf7a"/><text x="240" y="96" text-anchor="middle" class="svg-t">Prediction</text>
+        <text x="290" y="58" text-anchor="middle" class="svg-t">vs.</text>
+        <rect x="318" y="30" width="44" height="44" rx="4" fill="#eda100"/><text x="340" y="96" text-anchor="middle" class="svg-t">Actual</text>
+      </svg>
+      <figcaption><b>2. Compare and update.</b> The prediction is checked against the actual label. The size of the error (the <i>loss</i>) tells the model how much to adjust its parameters.</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 420 130" role="img" aria-label="The process repeats for every labeled example in the dataset">
+        <g transform="translate(10,22)"><rect width="80" height="70" rx="4" fill="#2a78d6"/><rect x="66" width="14" height="70" rx="3" fill="#eda100"/>
+          <g stroke="var(--surface)" stroke-width="1.5"><line x1="0" y1="14" x2="80" y2="14"/><line x1="0" y1="28" x2="80" y2="28"/><line x1="0" y1="42" x2="80" y2="42"/><line x1="0" y1="56" x2="80" y2="56"/></g>
+          <text x="40" y="92" text-anchor="middle" class="svg-t">Dataset</text></g>
+        <text x="100" y="64" class="svg-arrow">→</text>
+        <g transform="translate(128,40)"><rect width="70" height="22" rx="3" fill="#2a78d6"/><rect x="70" width="14" height="22" rx="3" fill="#eda100"/></g>
+        <text x="220" y="64" class="svg-arrow">→</text>
+        <g transform="translate(248,30)"><rect width="56" height="40" rx="8" fill="#eb6834"/></g>
+        <text x="314" y="64" class="svg-arrow">→</text>
+        <polygon points="368,30 390,70 346,70" fill="#1baf7a"/>
+        <path d="M368 80 C368 122 276 122 276 76" fill="none" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#mlarrow)"/>
+        <defs><marker id="mlarrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="var(--ink-2)"/></marker></defs>
+        <text x="322" y="120" text-anchor="middle" class="svg-t">repeat</text>
+      </svg>
+      <figcaption><b>3. Repeat.</b> The loop runs over every labeled example in the dataset until the loss stops improving. Then the model is frozen and tested on examples it never saw.</figcaption>
+    </figure>
+  </div>
+  <p class="note">Diagram adapted from Google's <a href="https://developers.google.com/machine-learning/intro-to-ml/what-is-ml">Intro to Machine Learning</a> (CC BY 4.0).</p>
+  <h3>The same ideas, in this project</h3>
+  <div class="table-wrap"><table class="mlmap">
+    <tr><th>Example</th><td>One mortgage application from HMDA, described by {{n_features}} features: loan amount, income, debt-to-income, loan-to-value and so on.</td></tr>
+    <tr><th>Label</th><td>What the lender actually decided: <b>approved (1)</b> or <b>denied (0)</b>.</td></tr>
+    <tr><th>Model</th><td>A credit model that outputs <b>P(approve)</b>. We compare three of them, shown next.</td></tr>
+    <tr><th>Training</th><td>{{n_train}} applications (70%) the models learn from.</td></tr>
+    <tr><th>Testing</th><td>{{n_test}} applications (30%) held back. Every accuracy and fairness number on this page comes from these.</td></tr>
+  </table></div>
+  <p class="prose">A model can score well on the test set and still make its mistakes unevenly across groups. That is the question the fairness gate asks.</p>
+</section>
+
 <section id="models">
   <p class="eyebrow">Models</p>
   <h2>Three stand-in vendor models</h2>
   <p class="prose">Each plays a third-party model a lender might buy. All see the same {{n_features}} features, chosen in <code>ml/model_config.yaml</code>. Vendor A's algorithm and hyperparameters are set there too.</p>
+  <div class="roles">
+    <div class="role-champ"><div class="rt">1 champion</div>
+      <b>{{vendor_a_label}}</b>
+      <p>The base model: the one "in production" today, and the simplest and easiest to explain. The build passes or fails on <b>its</b> gate result, because it is the model actually making decisions.</p></div>
+    <div class="role-arrow" aria-hidden="true">vs.</div>
+    <div class="role-chal"><div class="rt">2 challengers</div>
+      <b>Vendor B · gradient boosting</b><p>A different, more flexible algorithm. Can a stronger model be both more accurate and fair?</p>
+      <b>Vendor A · mitigated</b><p>The champion with fairness thresholds added. Can the model we already have be fixed?</p></div>
+  </div>
+  <p class="prose">On every push the pipeline trains all three on the same data, runs <b>all three</b> through the same 8 fairness gates, and then <a href="#decision">recommends</a> whether to keep the champion or promote a challenger. Champion and challengers are listed in <code>ml/fairness_thresholds.yaml</code>, so a new candidate can be added without changing code.</p>
   <div class="models">
     <article class="model" style="--swatch:#2a78d6"><header><span class="swatch"></span><h4>{{vendor_a_label}}</h4><span class="role">champion</span></header>
       <p class="math">{{vendor_a_math}}</p></article>
-    <article class="model" style="--swatch:#eb6834"><header><span class="swatch"></span><h4>Vendor B · gradient boosting</h4></header>
+    <article class="model" style="--swatch:#eb6834"><header><span class="swatch"></span><h4>Vendor B · gradient boosting</h4><span class="role">challenger</span></header>
       <p class="math">Shallow decision trees added one at a time, each fit to the errors the earlier trees left behind, then summed ({{gbm_trees}} trees; training stops once a held-out slice stops improving). Captures interactions, such as high debt being fine when the loan-to-value is low.</p></article>
-    <article class="model" style="--swatch:#1baf7a"><header><span class="swatch"></span><h4>Vendor A · mitigated</h4></header>
+    <article class="model" style="--swatch:#1baf7a"><header><span class="swatch"></span><h4>Vendor A · mitigated</h4><span class="role">challenger</span></header>
       <p class="math">Vendor A's scores with Fairlearn's ThresholdOptimizer on top: a separate cut-off per intersectional group (race × ethnicity × sex × age), chosen to equalize true- and false-positive rates while keeping accuracy high.</p></article>
+  </div>
+
+  <h3><span class="dot" style="background:#2a78d6"></span>1 · Logistic regression: a weighted sum through a sigmoid</h3>
+  <div class="card">
+    <div class="head"><div><div class="title">The sigmoid, with real test applicants on it</div><p class="sub">Each dot is one held-out applicant at its own weighted sum z = w·x + b: approved ones along the top, denied along the bottom</p></div></div>
+    <div class="chart" data-fig="sigmoid"></div>
+    <p class="read">The model multiplies each feature by a learned weight, adds them up into one number z, and squashes z into a probability with σ(z) = 1 / (1 + e<sup>−z</sup>). Right of z = 0 the probability is above 0.5 and the applicant is approved. Most denied applicants (orange, bottom) still land right of zero, so the curve gives them P &gt; 0.5: with no credit score in the data, a straight-line boundary can't tell many of them apart from approvals. That is why Vendor A approves about 95% of applicants.</p>
+  </div>
+
+  <h3><span class="dot" style="background:#eb6834"></span>2 · Gradient boosted decision trees: each tree fixes the last one's errors</h3>
+  <div class="card">
+    <div class="head"><div><div class="title">Built by adding trees</div><p class="sub">Tree <i>m</i> is fit to what the first <i>m</i>−1 trees still get wrong (the residual y − ŷ)</p></div></div>
+    <div class="boost">
+      <div class="bstage"><div class="beq">ŷ<sup>1</sup> = f<sub>1</sub>(x)</div>
+        <svg viewBox="0 0 80 54" class="tree"><g stroke="var(--axis)" stroke-width="2"><line x1="40" y1="8" x2="22" y2="28"/><line x1="40" y1="8" x2="58" y2="28"/><line x1="22" y1="28" x2="12" y2="46"/><line x1="22" y1="28" x2="32" y2="46"/></g><g fill="#eda100"><circle cx="40" cy="8" r="6"/><circle cx="22" cy="28" r="6"/><circle cx="58" cy="28" r="6"/><circle cx="12" cy="46" r="6"/><circle cx="32" cy="46" r="6"/></g></svg>
+        <div class="bfit">f<sub>1</sub> learns y</div>
+        <div class="bbar"><i style="width:{{gbm_r1_w}}"></i></div><div class="bnum">error left {{gbm_r1}}</div></div>
+      <div class="bplus">+</div>
+      <div class="bstage"><div class="beq">ŷ<sup>2</sup> = ŷ<sup>1</sup> + f<sub>2</sub>(x)</div>
+        <svg viewBox="0 0 80 54" class="tree"><g stroke="var(--axis)" stroke-width="2"><line x1="40" y1="8" x2="22" y2="28"/><line x1="40" y1="8" x2="58" y2="28"/><line x1="58" y1="28" x2="48" y2="46"/><line x1="58" y1="28" x2="68" y2="46"/></g><g fill="#eb6834"><circle cx="40" cy="8" r="6"/><circle cx="22" cy="28" r="6"/><circle cx="58" cy="28" r="6"/><circle cx="48" cy="46" r="6"/><circle cx="68" cy="46" r="6"/></g></svg>
+        <div class="bfit">f<sub>2</sub> learns y − ŷ<sup>1</sup></div>
+        <div class="bbar"><i style="width:{{gbm_r2_w}}"></i></div><div class="bnum">error left {{gbm_r2}}</div></div>
+      <div class="bplus">+ … +</div>
+      <div class="bstage"><div class="beq">ŷ<sup>M</sup> = ŷ<sup>M−1</sup> + f<sub>M</sub>(x)</div>
+        <svg viewBox="0 0 80 54" class="tree"><g stroke="var(--axis)" stroke-width="2"><line x1="40" y1="8" x2="22" y2="28"/><line x1="40" y1="8" x2="58" y2="28"/><line x1="22" y1="28" x2="12" y2="46"/><line x1="58" y1="28" x2="68" y2="46"/></g><g fill="var(--muted)"><circle cx="40" cy="8" r="6"/><circle cx="22" cy="28" r="6"/><circle cx="58" cy="28" r="6"/><circle cx="12" cy="46" r="6"/><circle cx="68" cy="46" r="6"/></g></svg>
+        <div class="bfit">f<sub>M</sub> learns y − ŷ<sup>M−1</sup><small class="bm">M = {{gbm_trees}} trees in total</small></div>
+        <div class="bbar"><i style="width:{{gbm_rM_w}}"></i></div><div class="bnum">error left {{gbm_rM}}</div></div>
+    </div>
+    <p class="read">Red bars: the average error |y − ŷ| still left on the training applications after each stage, measured on Vendor B itself (it starts at {{gbm_base}} when the model only predicts the overall approval rate). Each new tree is small and only has to correct what is left, so the error shrinks a little with every tree. Training stops once a held-out slice stops improving.</p>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">Two real applicants, tree by tree</div><p class="sub">Vendor B's P(approve) for one held-out applicant of each outcome as trees are added</p></div></div>
+    <div class="chart" data-fig="gbm_path"></div>
+    <p class="read">Every applicant starts at the same score: the overall approval rate. Each tree then nudges the score up or down based on that applicant's features. Unlike a single straight line, the trees can learn rules like "high debt-to-income is fine when the loan-to-value is low."</p>
+  </div>
+
+  <h3><span class="dot" style="background:#1baf7a"></span>3 · Logistic regression with fairness thresholds</h3>
+  <p class="prose">The third model doesn't retrain anything. It takes Vendor A's scores and changes <b>where the cut-off sits for each group</b>. Here is what was added:</p>
+  <div class="checks mit">
+    <div><b>Fairness constraint: equalized odds</b><span>Fairlearn's <code>ThresholdOptimizer</code> picks cut-offs so every group gets the same true-positive rate <i>and</i> the same false-positive rate. Those are the two rates behind the equalized-odds gate.</span></div>
+    <div><b>Objective: keep accuracy as high as possible</b><span>Among all the cut-offs that satisfy the constraint, it picks the ones that lose the least accuracy (<code>objective="accuracy_score"</code>).</span></div>
+    <div><b>Groups: intersectional</b><span>Thresholds are set per race × ethnicity × sex × age cell ({{n_mit_groups}} groups). Equalizing one attribute alone just moved the gap onto another. Cells with fewer than 100 training rows are pooled into one group so no threshold is fitted to a handful of people.</span></div>
+    <div><b>Randomized thresholds</b><span>Exact equality usually falls between two cut-offs, so each group gets two thresholds and a fixed probability of using each (seeded, so results are reproducible).</span></div>
+    <div><b>Gate limits it must pass</b><span>Demographic parity difference ≤ {{threshold}} and equalized odds difference ≤ {{threshold}} on race, ethnicity, sex and age, the same 8 gates as every model. It is also promoted only if its accuracy is within 5 points of the champion's.</span></div>
+    <div><b>Protected attributes used only for the cut-off</b><span>Race, ethnicity, sex and age still never enter the score. They only decide which cut-off applies, which is why this approach needs legal review before real use.</span></div>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">Each group's cut-off on Vendor A's score</div><p class="sub">Dot: the group's average threshold. Grey bar: the two thresholds it is randomized between. Red line: Vendor A's single 0.5 cut-off.</p></div></div>
+    <div class="chart" data-fig="mitigation_thresholds"></div>
+    <p class="read">Groups whose denied applicants Vendor A over-approved get a higher bar to clear; groups it was stricter with get a lower one. The aim is to make the error rates match, not the cut-offs.</p>
+  </div>
+  <div class="card">
+    <div class="head"><div><div class="title">The 8 gates, before and after</div><p class="sub">Same test applicants, same limit of {{threshold}}</p></div></div>
+    <div class="table-wrap">{{mitigation_table}}</div>
+    <p class="read">Demographic parity was already passing. The thresholds close the equalized-odds gaps that failed Vendor A, at the cost of about 2 points of accuracy. The <a href="#errors">confusion matrices further down</a> show exactly how.</p>
   </div>
 </section>
 
@@ -371,14 +709,36 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
   </div>
 </section>
 
+<section id="errors">
+  <p class="eyebrow">From errors to verdict</p>
+  <h2>Every gate starts with the confusion matrix</h2>
+  <p class="prose">Each test applicant lands in one of four boxes: the lender's real decision against the model's. A <b>false negative</b> is a wrongful denial and hurts the applicant; a <b>false positive</b> is an approval the lender would have denied and benefits them. From each group's boxes come three rates: <b>selection rate</b> = (TP + FP) / n, <b>TPR</b> = TP / (TP + FN), <b>FPR</b> = FP / (FP + TN). The gates compare those rates across groups.</p>
+  <div class="card">
+    <div class="head">
+      <div><div class="title">Confusion matrices and the gaps they produce</div><p class="sub">Exact counts from the held-out test set. Highlighted rates are the two groups behind each gap.</p></div>
+      <div class="cm-pick">
+        <label>Model <select data-cm="model">{{confusion_options}}</select></label>
+        <label>Attribute <select data-cm="attr">
+          <option value="age_group">Age</option><option value="race">Race</option>
+          <option value="ethnicity">Ethnicity</option><option value="sex">Sex</option></select></label>
+      </div>
+    </div>
+    {{confusion_html}}
+  </div>
+</section>
+
 <section id="decision">
   <p class="eyebrow">Champion vs. challenger</p>
-  <h2>The build's recommendation</h2>
-  <div class="decision">
-    <div class="v" style="text-transform:capitalize">{{decision_action}}: {{decision_model}}</div>
-    <p>{{decision_reason}}</p>
+  <h2>How the pipeline picks a model</h2>
+  <p class="prose">The gate runs on all three models, not just the champion. Their results decide two separate things: whether <b>the build</b> passes (the champion's result alone) and which model the pipeline <b>recommends</b> for use.</p>
+  <div class="card">{{decision_flow}}
+    <h4 class="cm-step"><span class="num">3</span>The recommendation</h4>
+    <div class="decision">
+      <div class="v" style="text-transform:capitalize">{{decision_action}}: {{decision_model}}</div>
+      <p>{{decision_reason}}</p>
+    </div>
   </div>
-  <p class="prose">A challenger qualifies only if it passes every gated metric <b>and</b> its accuracy is within 5 points of the champion's. The build result is always the champion's gate result, because the champion is what is in production.</p>
+  <p class="prose">Two outcomes come out of every run. The <b>build</b> is red whenever the champion fails, because the model in production is breaking a limit right now, even when a fix is ready. The <b>recommendation</b> says what to do about it. The pipeline only recommends: promoting a model means a person changes the champion in <code>ml/fairness_thresholds.yaml</code> and pushes, which re-runs every gate on the new line-up.</p>
 </section>
 
 <section id="methodology" class="prose">
@@ -451,6 +811,12 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 
   document.querySelectorAll("select[data-gates]").forEach(sel => sel.addEventListener("change", () => {
     sel.closest(".card").querySelectorAll(".gates").forEach(g => g.hidden = g.dataset.model !== sel.value);
+  }));
+  document.querySelectorAll("select[data-cm]").forEach(sel => sel.addEventListener("change", () => {
+    const card = sel.closest(".card");
+    const model = card.querySelector('select[data-cm="model"]').value;
+    const attr = card.querySelector('select[data-cm="attr"]').value;
+    card.querySelectorAll(".cmset").forEach(s => s.hidden = !(s.dataset.model === model && s.dataset.attr === attr));
   }));
   document.querySelectorAll(".seg button[data-example]").forEach(btn => btn.addEventListener("click", () => {
     const card = btn.closest(".card");
