@@ -84,9 +84,12 @@ Add **slicers** on every page (copy them with "sync slicers"):
   `DimRun[ChampionModel]`, `DimRun[BuildPassed]`, `Gated Failures`.
   - Conditional formatting on `BuildPassed`: green for True, red for False.
 - **Matrix:** rows `DimModel[ModelName]`, columns `DimGroup[AttributeName]`, values `Gated Failures`.
-  This shows exactly which vendor failed on which attribute.
+  This shows exactly which model failed on which attribute.
 
-### Page 3: Per-vendor comparison
+### Page 3: Per-model comparison
+
+Model names in the data are the internal ones: Model 1 = `vendor_a_logreg` (baseline),
+Model 2 = `vendor_b_gbm`, Model 3 = `vendor_a_mitigated`. `ChampionModel` is the baseline.
 - **Clustered bar.** Axis: `DimModel[Vendor]` and `DimModel[ModelName]`. Value: `Gap`.
   Legend: `DimMetric[MetricName]`. Filter: `IsGated = True`. Add the 0.10 constant line.
 - **Scatter.** X: `Accuracy`. Y: `Gap` (filter one metric, e.g. equalized odds). Details:

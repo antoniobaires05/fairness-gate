@@ -119,7 +119,7 @@ def test_step_summary_written_only_in_github_actions(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     compare.write_step_summary(rows, decision)
     text = summary.read_text(encoding="utf-8")
-    assert "Fairness gate FAILED for champion `vendor_a_logreg`" in text
+    assert "Fairness gate FAILED for the baseline, Model 1 (vendor_a_logreg)" in text
     assert "8 of 8 gates passed" in text
     assert text.count("❌") == 1 and text.count("✅") == 15
 

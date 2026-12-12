@@ -29,7 +29,8 @@ defaults:
   # each gated group also needs at least this many of each.
   min_outcome_count: 30
 
-  # Champion vs. challenger (ml/compare.py). The champion is the model in production;
+  # Champion vs. challenger (ml/compare.py). Readers see these as the "baseline" (Model 1)
+  # and the "alternatives" (Models 2 and 3). The champion is the model in use;
   # the build passes or fails on the champion's gate result. A challenger is
   # recommended for promotion only if it passes the gate and its accuracy is within
   # max_accuracy_drop of the champion's.

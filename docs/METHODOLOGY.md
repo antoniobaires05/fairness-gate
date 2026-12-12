@@ -22,9 +22,9 @@ Companion documents:
 |---|---|
 | Scope | **One dataset (HMDA), three models.** South German Credit and the deliberately biased Vendor C were removed on 2026-10-16 (§16) |
 | HMDA (Delaware 2024) ingest | ✅ done, 16,511 decided in-scope applications |
-| Model interface + 3 stand-in vendor models | ✅ done |
+| Model interface + 3 models | ✅ done |
 | Fairness gate with 95% confidence intervals | ✅ done |
-| Champion vs. challenger comparison | ✅ done |
+| Baseline vs. alternatives (champion vs. challenger) comparison | ✅ done |
 | Thresholds and policy in a config file | ✅ done (`ml/fairness_thresholds.yaml`) |
 | GitHub Actions CI | ✅ working end to end (run #12 passes, run #13 fails as intended) |
 | Azure SQL star schema + ETL | ✅ live on `fairness-gates-ab` / `FairnessGates` |
@@ -37,17 +37,28 @@ Companion documents:
 
 A **CI/CD pipeline that audits a credit-approval model for fairness and fails the
 build when a fairness metric crosses its threshold.** The pipeline is the product;
-the models are intentionally simple stand-ins for third-party "vendor" models a
-lender might buy.
+the models are intentionally simple.
+
+**Naming.** Readers see the three models as **Model 1–3**. The code, reports, SQL
+tables and CI keep the original internal names and the industry terms
+**champion** (the model in use, here called the *baseline*) and **challengers**
+(the *alternatives*). Dated sections and logs further down use the internal names
+as they were written at the time.
+
+| Reader-facing name | Role | Internal name | Why it is in the project |
+|---|---|---|---|
+| **Model 1 · Logistic regression** | baseline (champion) | `vendor_a_logreg` ("Vendor A") | Chosen for simplicity and explainability; plays the model in use |
+| **Model 2 · Gradient boosting** | alternative (challenger) | `vendor_b_gbm` ("Vendor B") | Chosen for higher accuracy |
+| **Model 3 · Logistic regression + fairness thresholds** | alternative (challenger) | `vendor_a_mitigated` | Model 1 with Fairlearn's ThresholdOptimizer (equalized odds) on top |
 
 On every push or manual run, GitHub Actions:
 1. verifies the pinned HMDA data file (SHA-256),
 2. runs the unit tests,
 3. cleans HMDA mortgage data,
-4. trains three vendor models on the same split,
+4. trains three models on the same split,
 5. measures each model's fairness across race, ethnicity, sex and age, with confidence intervals,
-6. **fails the build if the production ("champion") model breaks a threshold**,
-7. recommends whether a challenger should replace the champion,
+6. **fails the build if the baseline model (the one in use, "champion" in code) breaks a threshold**,
+7. recommends whether an alternative should replace the baseline,
 8. loads the whole audit into an Azure SQL star schema that Power BI reads.
 
 ---
@@ -184,9 +195,9 @@ missing as its own category, then one-hot encoded.
 
 | Model | Type | Math / behavior |
 |---|---|---|
-| `vendor_a_logreg` (Vendor A, **default champion**; algorithm set in `ml/model_config.yaml`, see §17) | Logistic regression | P(approve) = 1 / (1 + e^−(w·x + b)). Weights fitted by maximum likelihood (minimizing log-loss) with scikit-learn's default L2 penalty. Approve if P ≥ 0.5. |
-| `vendor_b_gbm` (Vendor B) | Histogram gradient boosting | Up to 200 shallow trees (learning rate 0.05; scikit-learn's automatic early stopping, on above 10,000 rows, stopped HMDA at 87), each fitted to the gradient of the log-loss left by the previous trees, then summed. Captures non-linear interactions (e.g. high DTI is fine if LTV is low). |
-| `vendor_a_mitigated` (mitigated challenger) | Vendor A + Fairlearn `ThresholdOptimizer` | Keeps Vendor A's scores but learns **group-specific (sometimes randomized) thresholds** that maximize accuracy subject to **equalized odds** (equal TPR and FPR across groups). Groups are the **intersection of all protected attributes** (e.g. `White|Not Hispanic|Male|under 62`); intersections with < 100 training rows are pooled. Its "probability" is the chance the randomized threshold approves, so its AUC (0.638) isn't comparable to the others. |
+| **Model 1** `vendor_a_logreg` (**baseline**, the default champion; algorithm set in `ml/model_config.yaml`, see §17) | Logistic regression | P(approve) = 1 / (1 + e^−(w·x + b)). Weights fitted by maximum likelihood (minimizing log-loss) with scikit-learn's default L2 penalty. Approve if P ≥ 0.5. |
+| **Model 2** `vendor_b_gbm` (alternative) | Histogram gradient boosting | Up to 200 shallow trees (learning rate 0.05; scikit-learn's automatic early stopping, on above 10,000 rows, stopped HMDA at 87), each fitted to the gradient of the log-loss left by the previous trees, then summed. Captures non-linear interactions (e.g. high DTI is fine if LTV is low). |
+| **Model 3** `vendor_a_mitigated` (alternative) | Model 1 + Fairlearn `ThresholdOptimizer` | Keeps Model 1's scores but learns **group-specific (sometimes randomized) thresholds** that maximize accuracy subject to **equalized odds** (equal TPR and FPR across groups). Groups are the **intersection of all protected attributes** (e.g. `White|Not Hispanic|Male|under 62`); intersections with < 100 training rows are pooled. Its "probability" is the chance the randomized threshold approves, so its AUC (0.638) isn't comparable to the others. |
 
 ---
 
@@ -238,22 +249,24 @@ gaps use `group = "all"`.
 
 ---
 
-## 7. Champion vs. challenger
+## 7. Baseline vs. alternatives (champion vs. challenger)
 
-Policy (in `fairness_thresholds.yaml`): champion `vendor_a_logreg`; challengers
-`vendor_b_gbm`, `vendor_a_mitigated`; `max_accuracy_drop: 0.05`.
+Policy (in `fairness_thresholds.yaml`): baseline (`champion`) Model 1 `vendor_a_logreg`;
+alternatives (`challengers`) Model 2 `vendor_b_gbm` and Model 3 `vendor_a_mitigated`;
+`max_accuracy_drop: 0.05`.
 
 Decision rule (`ml/compare.py::decide`):
-1. A challenger **qualifies** only if it passes the gate **and** its accuracy is at
-   least champion accuracy − 0.05.
-2. If none qualifies, **keep** the champion. If the champion also fails, the reason
+1. An alternative **qualifies** only if it passes the gate **and** its accuracy is at
+   least the baseline's accuracy − 0.05.
+2. If none qualifies, **keep** the baseline. If the baseline also fails, the reason
    says "escalate for review".
-3. If the champion passes and is at least as accurate as the best qualifier, **keep** it.
+3. If the baseline passes and is at least as accurate as the best qualifier, **keep** it.
 4. Otherwise **promote** the most accurate qualifier.
 
-The **build result is the champion's gate result**, because the champion is the
-model in production. `--champion NAME` (or the CI dropdown) overrides it, and the
-configured champion is then compared as a challenger. All models in one build share
+The **build result is the baseline's gate result**, because the baseline plays the
+model in use. `--champion NAME` (or the CI dropdown) makes another model the baseline,
+and the configured one is then compared as an alternative. The pipeline only
+recommends; promoting a model means setting it as `champion` in the YAML and pushing. All models in one build share
 **one run ID** (`GITHUB_RUN_ID.GITHUB_RUN_ATTEMPT` in CI, `local-<UTC timestamp>`
 locally).
 
@@ -265,12 +278,12 @@ locally).
 
 | Model | Accuracy | AUC | Approves | Gate |
 |---|---|---|---|---|
-| vendor_a_logreg (champion) | 0.868 | 0.808 | 95.2% | **FAIL ×3**: EOD race 0.154 (CI 0.062–0.240), ethnicity 0.130, age 0.174 |
-| vendor_b_gbm | 0.900 | 0.865 | 93.6% | FAIL ×2: EOD race 0.113 (CI 0.041–0.295), ethnicity 0.107 |
-| vendor_a_mitigated | 0.846 | 0.638* | 94.3% | **PASS** all 8 gated metrics |
+| Model 1 `vendor_a_logreg` (baseline) | 0.868 | 0.808 | 95.2% | **FAIL ×3**: EOD race 0.154 (CI 0.062–0.240), ethnicity 0.130, age 0.174 |
+| Model 2 `vendor_b_gbm` | 0.900 | 0.865 | 93.6% | FAIL ×2: EOD race 0.113 (CI 0.041–0.295), ethnicity 0.107 |
+| Model 3 `vendor_a_mitigated` | 0.846 | 0.638* | 94.3% | **PASS** all 8 gated metrics |
 
-\*not comparable, see §5. Decision: **PROMOTE `vendor_a_mitigated`** (accuracy 0.846
-vs. champion 0.868, floor 0.818).
+\*not comparable, see §5. Decision: **PROMOTE Model 3 `vendor_a_mitigated`** (accuracy 0.846
+vs. baseline 0.868, floor 0.818).
 
 Groups too small to gate (reported only): race: 2 or more minority races, American
 Indian or Alaska Native, Joint, Native Hawaiian or Other Pacific Islander; ethnicity: Joint.

@@ -90,6 +90,24 @@ def degenerate_reasons(summary: dict, policy: dict) -> list[str]:
     return reasons
 
 
+# Reader-facing names. The code keeps the industry terms (champion = the model in use,
+# challengers = the alternatives) and the vendor_* report names; people see Model 1-3.
+ROLE_WORD = {"champion": "baseline", "challenger": "alternative"}
+
+
+def display_name(model: str) -> str:
+    """'vendor_a_logreg' -> 'Model 1 (vendor_a_logreg)'; unknown names pass through."""
+    if model == "vendor_b_gbm":
+        n = 2
+    elif model == "vendor_a_mitigated":
+        n = 3
+    elif model.startswith("vendor_a_"):
+        n = 1
+    else:
+        return model
+    return f"Model {n} ({model})"
+
+
 def decide(rows: list[dict], champion: str, max_accuracy_drop: float) -> dict:
     """Pick the recommendation from per-model summary rows."""
     by_name = {r["model"]: r for r in rows}
@@ -100,17 +118,17 @@ def decide(rows: list[dict], champion: str, max_accuracy_drop: float) -> dict:
     best = max(eligible, key=lambda r: r["accuracy"], default=None)
 
     if best is None:
-        reason = ("champion passes the gate; no challenger qualifies" if champ["gate_passed"]
-                  else "champion FAILS the gate, but no challenger both passes and stays within "
+        reason = ("baseline passes the gate; no alternative qualifies" if champ["gate_passed"]
+                  else "baseline FAILS the gate, but no alternative both passes and stays within "
                        f"{max_accuracy_drop:.0%} accuracy -- escalate for review")
         return {"action": "keep", "model": champion, "reason": reason}
     if champ["gate_passed"] and champ["accuracy"] >= best["accuracy"]:
         return {"action": "keep", "model": champion,
-                "reason": "champion passes the gate and is at least as accurate as any passing challenger"}
-    why = "champion fails the gate" if not champ["gate_passed"] else "more accurate and also passes"
+                "reason": "baseline passes the gate and is at least as accurate as any passing alternative"}
+    why = "baseline fails the gate" if not champ["gate_passed"] else "more accurate and also passes"
     return {"action": "promote", "model": best["model"],
-            "reason": f"{why}; {best['model']} passes with accuracy {best['accuracy']:.3f} "
-                      f"(champion {champ['accuracy']:.3f}, floor {floor:.3f})"}
+            "reason": f"{why}; {display_name(best['model'])} passes with accuracy {best['accuracy']:.3f} "
+                      f"(baseline {champ['accuracy']:.3f}, floor {floor:.3f})"}
 
 
 def compare(dataset_name: str, thresholds_path: Path = THRESHOLDS_PATH,
@@ -219,7 +237,8 @@ def _headline(row: dict) -> str:
     passed = sum(bool(g["passed"]) for g in cells.values())
     flag = (f" -- DEGENERATE (approves {row['approval_rate']:.1%}, AUC {row['roc_auc']:.3f}): fails"
             if row.get("degenerate") else "")
-    return f"{row['model']} ({row['role']}): {passed} of {len(cells)} gates passed{flag}"
+    role = ROLE_WORD.get(row["role"], row["role"])
+    return f"{display_name(row['model'])}, {role}: {passed} of {len(cells)} gates passed{flag}"
 
 
 def print_gates(rows: list[dict]) -> None:
@@ -238,8 +257,8 @@ def gate_summary_markdown(rows: list[dict], decision: dict) -> str:
     """The same grids as Markdown, for the GitHub Actions job summary."""
     champ = next(r for r in rows if r["role"] == "champion")
     verdict = "passed" if champ["gate_passed"] else "FAILED"
-    out = [f"## Fairness gate {verdict} for champion `{champ['model']}`", "",
-           f"**Decision:** {decision['action']} `{decision['model']}` -- {decision['reason']}", ""]
+    out = [f"## Fairness gate {verdict} for the baseline, {display_name(champ['model'])}", "",
+           f"**Decision:** {decision['action']} {display_name(decision['model'])} -- {decision['reason']}", ""]
     for r in rows:
         metrics, attributes, cells = gate_grid(r)
         out += [f"### {_headline(r)}", "",
@@ -260,22 +279,22 @@ def write_step_summary(rows: list[dict], decision: dict) -> None:
 
 
 def print_table(rows: list[dict], decision: dict) -> None:
-    print(f"\n{'model':22s} {'role':10s} {'accuracy':>8s} {'auc':>6s} {'approve':>7s}  gate")
+    print(f"\n{'model':22s} {'role':11s} {'accuracy':>8s} {'auc':>6s} {'approve':>7s}  gate")
     for r in rows:
         gate = "PASS" if r["gate_passed"] else f"FAIL ({r['n_failures']})"
-        print(f"{r['model']:22s} {r['role']:10s} {r['accuracy']:8.3f} {r['roc_auc']:6.3f} "
+        print(f"{r['model']:22s} {ROLE_WORD.get(r['role'], r['role']):11s} {r['accuracy']:8.3f} {r['roc_auc']:6.3f} "
               f"{r['approval_rate']:7.3f}  {gate}")
     for r in rows:
         for line in r["failures"]:
             print(f"  [{r['model']}] {line}")
-    print(f"\nDECISION: {decision['action'].upper()} {decision['model']} -- {decision['reason']}")
+    print(f"\nDECISION: {decision['action'].upper()} {display_name(decision['model'])} -- {decision['reason']}")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Champion vs. challenger fairness comparison.")
+    parser = argparse.ArgumentParser(description="Baseline vs. alternatives (champion vs. challengers) fairness comparison.")
     parser.add_argument("--dataset", choices=ingest.DATASET_NAMES, default=DEFAULT_DATASET)
     parser.add_argument("--champion", default=None,
-                        help=f"override the champion from the thresholds file ({', '.join(MODELS)})")
+                        help=f"override the champion (baseline model) from the thresholds file ({', '.join(MODELS)})")
     parser.add_argument("--thresholds", type=Path, default=THRESHOLDS_PATH)
     args = parser.parse_args(argv)
     try:
@@ -291,9 +310,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {out_dir / 'comparison.json'} and comparison.csv")
     champ = next(r for r in rows if r["role"] == "champion")
     if not champ["gate_passed"]:
-        print(f"fairness gate FAILED for champion {champ['model']}", file=sys.stderr)
+        print(f"fairness gate FAILED for the baseline, {display_name(champ['model'])}", file=sys.stderr)
         return 1
-    print(f"fairness gate passed for champion {champ['model']}")
+    print(f"fairness gate passed for the baseline, {display_name(champ['model'])}")
     return 0
 
 

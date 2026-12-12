@@ -71,12 +71,16 @@ def _register_models(comparison: dict) -> None:
     VENDOR_A = next(n for n in names if n.startswith("vendor_a_") and n != "vendor_a_mitigated")
     short = VENDOR_A.removeprefix("vendor_a_")
     algo_label = next((a.label for a in ALGORITHMS.values() if a.short == short), short)
-    labels = {VENDOR_A: f"Vendor A · {algo_label}", "vendor_b_gbm": "Vendor B · gradient boosting",
-              "vendor_a_mitigated": "Vendor A · mitigated"}
+    algo_label = algo_label[:1].upper() + algo_label[1:]
+    labels = {VENDOR_A: f"Model 1 · {algo_label}", "vendor_b_gbm": "Model 2 · Gradient boosting",
+              "vendor_a_mitigated": f"Model 3 · {algo_label} + fairness thresholds"}
     colors = {VENDOR_A: SLOTS[0], "vendor_b_gbm": SLOTS[1], "vendor_a_mitigated": SLOTS[2]}
     MODEL_ORDER[:] = names
     MODEL_COLOR.clear(); MODEL_COLOR.update({n: colors.get(n, SLOTS[3]) for n in names})
     MODEL_LABEL.clear(); MODEL_LABEL.update({n: labels.get(n, n) for n in names})
+# Reader-facing names for the roles in comparison.json. Internally the pipeline keeps the
+# industry terms (champion = the model in use, challengers = the alternatives).
+ROLE_LABEL = {"champion": "baseline", "challenger": "alternative"}
 GATED = ["demographic_parity_difference", "equalized_odds_difference"]
 METRIC_LABEL = {
     "demographic_parity_difference": "Demographic parity difference",
@@ -331,15 +335,15 @@ def mitigation_section(dataset) -> dict:
                       "and %{customdata[1]:.2f})<br>%{customdata[3]:,} training rows<extra></extra>",
     ))
     fig.add_vline(x=0.5, line=dict(color="#d03b3b", width=1.5, dash="dash"),
-                  annotation_text="Vendor A: 0.5", annotation_position="top left")
+                  annotation_text="Model 1: 0.5", annotation_position="top left")
     _layout(fig, height=110 + 24 * len(d))
-    fig.update_xaxes(title_text="Cut-off on Vendor A's score (bar: the two thresholds randomized between)",
+    fig.update_xaxes(title_text="Cut-off on Model 1's score (bar: the two thresholds randomized between)",
                      range=[0, 1])
     return {"mitigation_thresholds": _fig_json(fig), "n_mitigation_groups": len(d)}
 
 
 def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], policy: dict) -> str:
-    """Champion vs. challengers, step by step: every model through the same gate, then the
+    """Baseline vs. alternatives (champion vs. challengers in code), step by step: every model through the same gate, then the
     rules ml/compare.py applies, with the branch this build took highlighted."""
     models = comparison["models"]
     champ = next(m for m in models if m["role"] == "champion")
@@ -351,7 +355,7 @@ def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], poli
         passed, total = int(g["passed"].sum()), len(g)
         gate_ok, within = bool(m["gate_passed"]), m["accuracy"] >= floor
         if m["role"] == "champion":
-            status = ('<span class="status good">✓ passes: can stay</span>' if gate_ok else
+            status = ('<span class="status good">✓ passes: stays in use</span>' if gate_ok else
                       '<span class="status bad">✕ fails: build fails</span>')
         elif gate_ok and within:
             status = '<span class="status good">✓ qualifies</span>'
@@ -360,7 +364,7 @@ def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], poli
             status = f'<span class="status bad">✕ out: {why}</span>'
         degen = ' <span class="note">(degenerate)</span>' if m.get("degenerate") else ""
         rows.append(f"""<tr><td><span class="sw" style="background:{MODEL_COLOR[m['model']]}"></span>{MODEL_LABEL[m['model']]}</td>
-          <td>{m['role']}</td><td class="num">{passed} / {total}{degen}</td>
+          <td>{ROLE_LABEL[m['role']]}</td><td class="num">{passed} / {total}{degen}</td>
           <td class="num">{m['accuracy']:.1%}</td><td class="num">{'✓' if within else '✕'}</td><td>{status}</td></tr>""")
 
     eligible = [m for m in models if m["role"] == "challenger" and m["gate_passed"] and m["accuracy"] >= floor]
@@ -373,10 +377,10 @@ def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], poli
     else:
         taken = "B" if c_ok else "C"
     rules = [
-        ("A", "Champion passes, and no qualifying challenger is more accurate", "Keep the champion."),
-        ("B", "Champion passes, but a qualifying challenger is more accurate", "Promote that challenger."),
-        ("C", "Champion fails, and at least one challenger qualifies", "Promote the most accurate qualifying challenger."),
-        ("D", "Champion fails, and no challenger qualifies", "Keep the champion and escalate for human review: nothing safer is available."),
+        ("A", "The baseline passes, and no qualifying alternative is more accurate", "Keep the baseline (Model 1)."),
+        ("B", "The baseline passes, but a qualifying alternative is more accurate", "Promote that alternative."),
+        ("C", "The baseline fails, and at least one alternative qualifies", "Promote the most accurate qualifying alternative."),
+        ("D", "The baseline fails, and no alternative qualifies", "Keep the baseline and escalate for human review: nothing safer is available."),
     ]
     rule_html = "".join(
         f'<li class="{"taken" if k == taken else ""}"><span class="rk">{k}</span><div><b>{cond}</b>'
@@ -389,18 +393,40 @@ def _decision_flow_html(comparison: dict, reports: dict[str, pd.DataFrame], poli
     {1 - policy['max_approval_rate']:.0%}), or ranking them with AUC below {policy['min_auc']:.2f}. Approving almost
     everyone would make every group's error rates equal and pass every fairness gate without making real decisions.</p>
     <div class="table-wrap"><table class="flowtbl">
-      <tr><th>Model</th><th>Role</th><th>Gates passed</th><th>Accuracy</th><th>Within {drop * 100:.0f} points of champion<br><small>(≥ {floor:.1%})</small></th><th>Result</th></tr>
+      <tr><th>Model</th><th>Role</th><th>Gates passed</th><th>Accuracy</th><th>Within {drop * 100:.0f} points of baseline<br><small>(≥ {floor:.1%})</small></th><th>Result</th></tr>
       {''.join(rows)}
     </table></div>
     <h4 class="cm-step"><span class="num">2</span>Apply the promotion rules</h4>
-    <p class="prose">A challenger <b>qualifies</b> only if it passes all 8 gates <b>and</b> its accuracy is within
-    {drop * 100:.0f} points of the champion's. Fairness can't be bought with a big drop in accuracy, and accuracy can't
+    <p class="prose">An alternative <b>qualifies</b> only if it passes all 8 gates <b>and</b> its accuracy is within
+    {drop * 100:.0f} points of the baseline's. Fairness can't be bought with a big drop in accuracy, and accuracy can't
     buy an exception to fairness. Then one of four outcomes applies:</p>
     <ol class="rules">{rule_html}</ol>"""
 
 
+def _decision_reason(comparison: dict, policy: dict) -> str:
+    """The recommendation in reader-facing words (comparison.json's reason uses internal names)."""
+    decision = comparison["decision"]
+    champ = next(m for m in comparison["models"] if m["role"] == "champion")
+    base = MODEL_LABEL[champ["model"]].split(" · ")[0]
+    floor = champ["accuracy"] - policy["max_accuracy_drop"]
+    pts = f"{policy['max_accuracy_drop'] * 100:.0f} points"
+    if decision["action"] == "promote":
+        best = next(m for m in comparison["models"] if m["model"] == decision["model"])
+        label = MODEL_LABEL[best["model"]]
+        if not champ["gate_passed"]:
+            return (f"{base}, the baseline, fails the gate. {label} passes all 8 gates with accuracy "
+                    f"{best['accuracy']:.1%}, within {pts} of {base}'s {champ['accuracy']:.1%} "
+                    f"(minimum {floor:.1%}).")
+        return (f"{base} passes, but {label} also passes all 8 gates and is more accurate "
+                f"({best['accuracy']:.1%} vs {champ['accuracy']:.1%}).")
+    if champ["gate_passed"]:
+        return f"{base}, the baseline, passes the gate and no alternative is both fair and more accurate."
+    return (f"{base}, the baseline, fails the gate, but no alternative passes all 8 gates within {pts} "
+            f"of its accuracy. Escalate for human review.")
+
+
 def _mitigation_table(reports: dict[str, pd.DataFrame], comparison: dict) -> str:
-    """The 8 gated gaps, before (Vendor A) and after mitigation."""
+    """The 8 gated gaps, before (Model 1) and after the fairness thresholds (Model 3)."""
     acc = {m["model"]: m["accuracy"] for m in comparison["models"]}
     if "vendor_a_mitigated" not in reports:
         return ""
@@ -542,7 +568,7 @@ def inference_section(preds: dict[str, pd.DataFrame]) -> dict:
     fig.add_vline(x=0.5, line=dict(color="#898781", width=1.5, dash="dash"),
                   annotation_text="deployed cut-off", annotation_position="bottom right")
     _layout(fig, height=400, hovermode="x unified")
-    fig.update_xaxes(title_text="Approval cut-off on Vendor A's score")
+    fig.update_xaxes(title_text="Approval cut-off on Model 1's score")
     fig.update_yaxes(title_text="Share of group approved", tickformat=".0%")
     figs["threshold_sweep"] = _fig_json(fig)
 
@@ -593,7 +619,7 @@ def _model_cards(comparison: dict) -> str:
         out.append(f"""
       <article class="model" style="--swatch:{MODEL_COLOR[m['model']]}">
         <header><span class="swatch"></span><h4>{MODEL_LABEL[m['model']]}</h4>
-          <span class="role">{m['role']}</span></header>
+          <span class="role">{ROLE_LABEL[m['role']]}</span></header>
         <dl>
           <div><dt>Accuracy</dt><dd>{m['accuracy']:.1%}</dd></div>
           <div><dt>ROC AUC</dt><dd>{m['roc_auc']:.3f}</dd></div>
@@ -642,14 +668,14 @@ def _gates_html(comparison: dict, reports: dict[str, pd.DataFrame]) -> tuple[str
             <div class="gate-ci">limit {g['threshold']:.2f} · 95% CI {g['ci_lower']:.3f}–{g['ci_upper']:.3f}</div>
             <div class="gate-why">{widest}</div>
           </div>""")
-        role = "champion · decides the build" if m["role"] == "champion" else m["role"]
+        role = "baseline · decides the build" if m["role"] == "champion" else ROLE_LABEL[m["role"]]
         grids.append(f"""
       <div class="gates" data-model="{name}"{'' if i == 0 else ' hidden'}>
         <p class="gates-head"><b>{passed} of {len(gates)}</b> gates passed · {MODEL_LABEL[name]} <span class="role">({role})</span></p>
         <div class="gate-grid" style="--cols:{len(attrs)}">{''.join(tiles)}
         </div>
       </div>""")
-        options.append(f'<option value="{name}">{MODEL_LABEL[name]} ({m["role"]}): '
+        options.append(f'<option value="{name}">{MODEL_LABEL[name]} ({ROLE_LABEL[m["role"]]}): '
                        f'{passed}/{len(gates)} passed</option>')
     return "".join(grids), "".join(options)
 
@@ -741,14 +767,14 @@ def _confusion_html(comparison: dict, preds: dict[str, pd.DataFrame],
             if roles[name] == "champion":
                 consequence = ("Both gates pass for this attribute, so it does not block the build."
                                if dp_ok and eo_ok else
-                               "This is the champion, so one failed gate is enough to <b>fail the "
-                               "build</b> and send the pipeline to look for a challenger that passes "
+                               "This is the baseline, the model in use, so one failed gate is enough to <b>fail the "
+                               "build</b> and send the pipeline to look for an alternative that passes "
                                '(<a href="#decision">decision below</a>).')
             else:
-                consequence = ("Both gates pass for this attribute, which keeps this challenger "
+                consequence = ("Both gates pass for this attribute, which keeps this alternative "
                                "eligible for promotion if it passes the other attributes too."
                                if dp_ok and eo_ok else
-                               "A failed gate disqualifies this challenger: it cannot be promoted, "
+                               "A failed gate disqualifies this alternative: it cannot be promoted, "
                                "whatever its accuracy.")
             why = ""
             if dp_ok and not eo_ok:
@@ -772,7 +798,7 @@ def _confusion_html(comparison: dict, preds: dict[str, pd.DataFrame],
         {why}<p class="cm-why">{consequence}</p>
       </div>""")
     return "".join(panels), "".join(
-        f'<option value="{n}">{MODEL_LABEL[n]} ({roles[n]})</option>' for n in MODEL_ORDER)
+        f'<option value="{n}">{MODEL_LABEL[n]} ({ROLE_LABEL[roles[n]]})</option>' for n in MODEL_ORDER)
 
 
 # Readable value of each engineered feature, for the worked training example.
@@ -897,6 +923,7 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         resid_vals[f"gbm_{k}"] = f"{v:.3f}" if v is not None else "—"
         resid_vals[f"gbm_{k}_w"] = f"{v / resid['base']:.0%}" if v is not None else "0%"
     n_mit_groups = figs.pop("n_mitigation_groups", "each")
+    policy = load_policy(THRESHOLDS_PATH, dataset_name, config)
     run, decision = comparison["run"], comparison["decision"]
     champ = next(m for m in comparison["models"] if m["role"] == "champion")
     n_test = champ["n"]
@@ -909,9 +936,9 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         "build_class": "good" if run["build_passed"] else "bad",
         "build_icon": "✓" if run["build_passed"] else "✕",
         "champion": MODEL_LABEL[run["champion"]],
-        "decision_action": decision["action"],
+        "decision_action": decision["action"].capitalize(),
         "decision_model": MODEL_LABEL.get(decision["model"], decision["model"]),
-        "decision_reason": html.escape(decision["reason"]),
+        "decision_reason": html.escape(_decision_reason(comparison, policy)),
         "n_test": f"{n_test:,}",
         "threshold": f"{threshold:.2f}",
         "gbm_trees": figs.pop("gbm_trees", "up to 200"),
@@ -919,6 +946,7 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         "vendor_a": VENDOR_A,
         "n_train": f"{n_train:,}",
         "vendor_a_label": MODEL_LABEL[VENDOR_A],
+        "vendor_a_algo": MODEL_LABEL[VENDOR_A].split(" · ", 1)[1],
         "vendor_a_math": ALGO_MATH.get(VENDOR_A.removeprefix("vendor_a_"), ""),
         "score_options": "".join(f'<option value="{n}">{MODEL_LABEL[n]}</option>' for n in MODEL_ORDER),
         "learning_loop": loop_html,
@@ -930,7 +958,7 @@ def build(dataset_name: str, out_dir: Path) -> Path:
         **resid_vals,
         "n_mit_groups": n_mit_groups,
         "mitigation_table": _mitigation_table(reports, comparison),
-        "decision_flow": _decision_flow_html(comparison, reports, load_policy(THRESHOLDS_PATH, dataset_name, config)),
+        "decision_flow": _decision_flow_html(comparison, reports, policy),
         "training_note": "" if has_data else
             '<p class="note">Training charts need the raw HMDA file and were skipped in this build.</p>',
         "figs_json": json.dumps(figs, separators=(",", ":")).replace("</", "<\\/"),

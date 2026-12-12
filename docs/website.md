@@ -3,7 +3,7 @@
 A single static page that explains the project and charts the latest build:
 - **The 8 gates**: 2 gated metrics × 4 attributes as pass/fail tiles per model, with value, limit, 95% CI and the two groups behind each gap
 - **Data**: the row funnel
-- **Models**: the three models; Vendor A's text follows the algorithm in `ml/model_config.yaml`
+- **Models**: Models 1–3 (baseline and two alternatives); Model 1's text follows the algorithm in `ml/model_config.yaml`. The page uses reader-facing names; code and data keep `vendor_*` and champion/challenger.
 - **How the model learns**: two real test applicants walked through predict → compare (log-loss) → update → repeat, plus a checklist of what makes the supervised setup correct
 - **Training**: learning curves, boosting loss, feature importance
 - **Evaluation**: ROC, gated gaps with 95% CIs, per-group error rates

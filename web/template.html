@@ -230,7 +230,7 @@ ol.timeline li.key::before { background: var(--bad); }
 ol.timeline .when { flex: none; width: 96px; font-weight: 600; color: var(--ink); }
 ol.timeline b { color: var(--ink); }
 
-/* Champion vs challengers */
+/* Baseline vs alternatives */
 .roles { display: grid; grid-template-columns: 1fr auto 1.4fr; gap: 12px; align-items: stretch; margin: 16px 0; }
 .roles > div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
 .roles .role-arrow { background: none; border: 0; align-self: center; color: var(--muted); font-weight: 600; padding: 0; }
@@ -310,11 +310,11 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 <section class="hero">
   <p class="eyebrow">CSC 499 capstone · HMDA Delaware 2024</p>
   <h1>Can a build pipeline refuse to ship an unfair credit model?</h1>
-  <p class="lede">Fairness Gates trains three mortgage-approval models, measures how differently each treats applicants by race, ethnicity, sex and age, and <b>fails the build</b> when a gap crosses its limit. This page shows the latest build: how each model was trained, how it was judged, and how it behaves on applicants it has never seen.</p>
+  <p class="lede">Fairness Gates trains three mortgage-approval models, measures how differently each treats applicants by race, ethnicity, sex and age, and <b>fails the build</b> when a gap crosses its limit. The pipeline then <b>recommends promoting a model that is deemed fair</b> under the metrics discussed in this project (<a href="#fairness">demographic parity and equalized odds</a>) and is still nearly as accurate as the current one. This page shows the latest build: how each model was trained, how it was judged, and how it behaves on applicants it has never seen.</p>
   <div class="verdict">
     <div class="tile"><div class="k">Latest build</div><div class="v"><span class="status {{build_class}}">{{build_icon}} {{build_status}}</span></div><div class="s">{{run_date}} · <code>{{commit}}</code></div></div>
-    <div class="tile"><div class="k">Champion in production</div><div class="v">{{champion}}</div></div>
-    <div class="tile"><div class="k">Recommendation</div><div class="v" style="text-transform:capitalize">{{decision_action}}</div><div class="s">{{decision_model}}</div></div>
+    <div class="tile"><div class="k">Baseline model (in use)</div><div class="v">{{champion}}</div></div>
+    <div class="tile"><div class="k">Recommendation</div><div class="v">{{decision_action}}</div><div class="s">{{decision_model}}</div></div>
     <div class="tile"><div class="k">Test applications audited</div><div class="v">{{n_test}}</div><div class="s">limit {{threshold}} on each gap</div></div>
   </div>
 </section>
@@ -326,7 +326,7 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
     <div><h4>On HMDA 2024 Delaware</h4>
       <p>The pipeline reads the public 2024 Home Mortgage Disclosure Act file for Delaware (48,786 applications) and checks its hash, so the data cannot change silently between runs. It keeps the 16,511 applications where a lender actually approved or denied a comparable home loan. It trains three credit models on 70% of them, scores the other {{n_test}}, and measures approval and error rates by race, ethnicity, sex and age. If the production model breaks a fairness limit, the build fails and the pipeline recommends a fairer alternative. Results go to an Azure SQL warehouse, a Power BI dashboard and this page.</p></div>
     <div><h4>Practical goal</h4>
-      <p>Treat fairness like a failing test. A lender or model-risk team buying a vendor model gets the same audit on every change, automatically, with a pass/fail answer, a reproducible record of why, and a ready alternative when the answer is "fail". Nothing reaches production on a promise that someone checked it by hand.</p></div>
+      <p>Treat fairness like a failing test. A lender or model-risk team gets the same audit of its credit model on every change, automatically, with a pass/fail answer, a reproducible record of why, and a ready alternative when the answer is "fail". Nothing reaches production on a promise that someone checked it by hand.</p></div>
     <div><h4>Research questions</h4>
       <ul>
         <li>Can a CI/CD gate turn fairness metrics into an enforceable release rule?</li>
@@ -392,7 +392,7 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
     <div><b>What it changes for this project</b><span>Under federal ECOA, a gap in approval or error rates is <b>no longer evidence of a violation on its own</b>. So the gate is no longer mainly an ECOA compliance check. It remains a fair-housing and state-law risk check, and a model-governance and ethics standard the lender chooses to hold itself to.</span></div>
     <div><b>What it does not change</b><span>The <b>math</b>. Demographic parity and equalized odds measure the same thing they did before; only their legal weight moved. Our definition of fairness was never "whatever is illegal", so the 8 gates, the limits and the build rule stay as they are.</span></div>
     <div><b>Why the gate is still useful under the new rule</b><span>Intentional proxy discrimination is still illegal. Large, unexplained group gaps are one of the main ways an auditor notices that a "neutral" feature is acting as a proxy for race or another protected trait. Measuring gaps is how a lender finds that before a regulator or plaintiff does.</span></div>
-    <div><b>The mitigated model needs more caution, not less</b><span>Vendor A · mitigated uses race, ethnicity, sex and age to choose each applicant's cut-off. That is a question of <b>disparate treatment</b> (intent), which the 2026 rule leaves fully prohibited, and the rule also narrowed special purpose credit programs. Promoting it would need legal review, whatever the gate says.</span></div>
+    <div><b>The mitigated model needs more caution, not less</b><span>Model 3 (fairness thresholds) uses race, ethnicity, sex and age to choose each applicant's cut-off. That is a question of <b>disparate treatment</b> (intent), which the 2026 rule leaves fully prohibited, and the rule also narrowed special purpose credit programs. Promoting it would need legal review, whatever the gate says.</span></div>
   </div>
   <div class="defbox">
     <p><b>Updated framing of our definition.</b> The metrics and limits are unchanged. What changes is why they are enforced: no longer "because federal ECOA treats group gaps as discrimination", but because <b>(1)</b> the Fair Housing Act and state laws may still do so for mortgages, <b>(2)</b> group gaps are the best available signal of proxy discrimination, which remains illegal, and <b>(3)</b> equal treatment of groups is a standard worth holding a credit model to, whether or not a regulator requires it.</p>
@@ -411,7 +411,7 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 <section id="gates">
   <p class="eyebrow">The gate</p>
   <h2>Eight checks, one verdict</h2>
-  <p class="prose">Each model is tested on <b>2 fairness metrics × 4 protected attributes = 8 gates</b>. A gate passes when the gap between the best- and worst-treated group is at most {{threshold}}. If any of the champion's 8 gates fails, the build fails.</p>
+  <p class="prose">Each model is tested on <b>2 fairness metrics × 4 protected attributes = 8 gates</b>. A gate passes when the gap between the best- and worst-treated group is at most {{threshold}}. If any of the baseline model's 8 gates fails, the build fails.</p>
   <div class="card">
     <div class="head">
       <div><div class="title">Gate results</div><p class="sub">Bar: the gap against the limit (tick mark). The 95% interval shows how sure we are.</p></div>
@@ -429,10 +429,10 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
   <div class="flow">
     <div><b>Fetch</b>CFPB HMDA file, hash-checked</div>
     <div><b>Clean</b>Scope rows, drop leakage and race proxies</div>
-    <div><b>Train</b>Three vendor models, one seeded 70/30 split</div>
+    <div><b>Train</b>Three models, one seeded 70/30 split</div>
     <div><b>Measure</b>Fairlearn gaps per attribute with 95% CIs</div>
-    <div class="gate"><b>Gate</b>Exit 1 if the champion breaks a limit</div>
-    <div><b>Compare</b>Keep the champion or promote a challenger</div>
+    <div class="gate"><b>Gate</b>Exit 1 if the baseline breaks a limit</div>
+    <div><b>Compare</b>Keep the baseline or promote an alternative</div>
     <div><b>Publish</b>Azure SQL warehouse and this page</div>
   </div>
 </section>
@@ -528,35 +528,36 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 
 <section id="models">
   <p class="eyebrow">Models</p>
-  <h2>Three stand-in vendor models</h2>
-  <p class="prose">Each plays a third-party model a lender might buy. All see the same {{n_features}} features, chosen in <code>ml/model_config.yaml</code>. Vendor A's algorithm and hyperparameters are set there too.</p>
+  <h2>Three models, numbered 1 to 3</h2>
+  <p class="prose">The numbers are names, not a ranking. All three see the same {{n_features}} features, chosen in <code>ml/model_config.yaml</code>, where Model 1's algorithm and hyperparameters are set too.</p>
   <div class="roles">
-    <div class="role-champ"><div class="rt">1 champion</div>
+    <div class="role-champ"><div class="rt">The baseline</div>
       <b>{{vendor_a_label}}</b>
-      <p>The base model: the one "in production" today, and the simplest and easiest to explain. The build passes or fails on <b>its</b> gate result, because it is the model actually making decisions.</p></div>
+      <p>Chosen <b>for simplicity</b>: one weight per feature, easy to explain to a borrower or a regulator. It plays the model already in use, so the build passes or fails on <b>its</b> gate result. "Baseline" means the starting point, not the best model.</p></div>
     <div class="role-arrow" aria-hidden="true">vs.</div>
-    <div class="role-chal"><div class="rt">2 challengers</div>
-      <b>Vendor B · gradient boosting</b><p>A different, more flexible algorithm. Can a stronger model be both more accurate and fair?</p>
-      <b>Vendor A · mitigated</b><p>The champion with fairness thresholds added. Can the model we already have be fixed?</p></div>
+    <div class="role-chal"><div class="rt">The alternatives</div>
+      <b>Model 2 · Gradient boosting</b><p>Chosen <b>for accuracy</b>: a more flexible algorithm that can learn interactions between features. Can a stronger model also be fair?</p>
+      <b>Model 3 · {{vendor_a_algo}} + fairness thresholds</b><p>Model 1 with Fairlearn's fairness metrics and group thresholds added on top. Can the model we already have be fixed?</p></div>
   </div>
-  <p class="prose">On every push the pipeline trains all three on the same data, runs <b>all three</b> through the same 8 fairness gates, and then <a href="#decision">recommends</a> whether to keep the champion or promote a challenger. Champion and challengers are listed in <code>ml/fairness_thresholds.yaml</code>, so a new candidate can be added without changing code.</p>
+  <p class="prose">On every push the pipeline trains all three on the same data, runs <b>all three</b> through the same 8 fairness gates, and then <a href="#decision">recommends</a> whether to keep the baseline or promote an alternative. The line-up is set in <code>ml/fairness_thresholds.yaml</code>, so a new candidate can be added without changing code.</p>
+  <p class="note">In industry this setup is called <b>champion / challenger</b>: the champion is the model in use and challengers compete to replace it. The project's code and data keep those terms (and the names <code>vendor_a_logreg</code>, <code>vendor_b_gbm</code>, <code>vendor_a_mitigated</code> for Models 1–3); this page uses plainer words.</p>
   <div class="models">
-    <article class="model" style="--swatch:#2a78d6"><header><span class="swatch"></span><h4>{{vendor_a_label}}</h4><span class="role">champion</span></header>
+    <article class="model" style="--swatch:#2a78d6"><header><span class="swatch"></span><h4>{{vendor_a_label}}</h4><span class="role">baseline</span></header>
       <p class="math">{{vendor_a_math}}</p></article>
-    <article class="model" style="--swatch:#eb6834"><header><span class="swatch"></span><h4>Vendor B · gradient boosting</h4><span class="role">challenger</span></header>
+    <article class="model" style="--swatch:#eb6834"><header><span class="swatch"></span><h4>Model 2 · Gradient boosting</h4><span class="role">alternative</span></header>
       <p class="math">Shallow decision trees added one at a time, each fit to the errors the earlier trees left behind, then summed ({{gbm_trees}} trees; training stops once a held-out slice stops improving). Captures interactions, such as high debt being fine when the loan-to-value is low.</p></article>
-    <article class="model" style="--swatch:#1baf7a"><header><span class="swatch"></span><h4>Vendor A · mitigated</h4><span class="role">challenger</span></header>
-      <p class="math">Vendor A's scores with Fairlearn's ThresholdOptimizer on top: a separate cut-off per intersectional group (race × ethnicity × sex × age), chosen to equalize true- and false-positive rates while keeping accuracy high.</p></article>
+    <article class="model" style="--swatch:#1baf7a"><header><span class="swatch"></span><h4>Model 3 · {{vendor_a_algo}} + fairness thresholds</h4><span class="role">alternative</span></header>
+      <p class="math">Model 1's scores with Fairlearn's ThresholdOptimizer on top: a separate cut-off per intersectional group (race × ethnicity × sex × age), chosen to equalize true- and false-positive rates while keeping accuracy high.</p></article>
   </div>
 
-  <h3><span class="dot" style="background:#2a78d6"></span>1 · Logistic regression: a weighted sum through a sigmoid</h3>
+  <h3><span class="dot" style="background:#2a78d6"></span>Model 1 · Logistic regression: a weighted sum through a sigmoid</h3>
   <div class="card">
     <div class="head"><div><div class="title">The sigmoid, with real test applicants on it</div><p class="sub">Each dot is one held-out applicant at its own weighted sum z = w·x + b: approved ones along the top, denied along the bottom</p></div></div>
     <div class="chart" data-fig="sigmoid"></div>
-    <p class="read">The model multiplies each feature by a learned weight, adds them up into one number z, and squashes z into a probability with σ(z) = 1 / (1 + e<sup>−z</sup>). Right of z = 0 the probability is above 0.5 and the applicant is approved. Most denied applicants (orange, bottom) still land right of zero, so the curve gives them P &gt; 0.5: with no credit score in the data, a straight-line boundary can't tell many of them apart from approvals. That is why Vendor A approves about 95% of applicants.</p>
+    <p class="read">The model multiplies each feature by a learned weight, adds them up into one number z, and squashes z into a probability with σ(z) = 1 / (1 + e<sup>−z</sup>). Right of z = 0 the probability is above 0.5 and the applicant is approved. Most denied applicants (orange, bottom) still land right of zero, so the curve gives them P &gt; 0.5: with no credit score in the data, a straight-line boundary can't tell many of them apart from approvals. That is why Model 1 approves about 95% of applicants.</p>
   </div>
 
-  <h3><span class="dot" style="background:#eb6834"></span>2 · Gradient boosted decision trees: each tree fixes the last one's errors</h3>
+  <h3><span class="dot" style="background:#eb6834"></span>Model 2 · Gradient boosted decision trees: each tree fixes the last one's errors</h3>
   <div class="card">
     <div class="head"><div><div class="title">Built by adding trees</div><p class="sub">Tree <i>m</i> is fit to what the first <i>m</i>−1 trees still get wrong (the residual y − ŷ)</p></div></div>
     <div class="boost">
@@ -575,40 +576,40 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
         <div class="bfit">f<sub>M</sub> learns y − ŷ<sup>M−1</sup><small class="bm">M = {{gbm_trees}} trees in total</small></div>
         <div class="bbar"><i style="width:{{gbm_rM_w}}"></i></div><div class="bnum">error left {{gbm_rM}}</div></div>
     </div>
-    <p class="read">Red bars: the average error |y − ŷ| still left on the training applications after each stage, measured on Vendor B itself (it starts at {{gbm_base}} when the model only predicts the overall approval rate). Each new tree is small and only has to correct what is left, so the error shrinks a little with every tree. Training stops once a held-out slice stops improving.</p>
+    <p class="read">Red bars: the average error |y − ŷ| still left on the training applications after each stage, measured on Model 2 itself (it starts at {{gbm_base}} when the model only predicts the overall approval rate). Each new tree is small and only has to correct what is left, so the error shrinks a little with every tree. Training stops once a held-out slice stops improving.</p>
   </div>
   <div class="card">
-    <div class="head"><div><div class="title">Two real applicants, tree by tree</div><p class="sub">Vendor B's P(approve) for one held-out applicant of each outcome as trees are added</p></div></div>
+    <div class="head"><div><div class="title">Two real applicants, tree by tree</div><p class="sub">Model 2's P(approve) for one held-out applicant of each outcome as trees are added</p></div></div>
     <div class="chart" data-fig="gbm_path"></div>
     <p class="read">Every applicant starts at the same score: the overall approval rate. Each tree then nudges the score up or down based on that applicant's features. Unlike a single straight line, the trees can learn rules like "high debt-to-income is fine when the loan-to-value is low."</p>
   </div>
 
-  <h3><span class="dot" style="background:#1baf7a"></span>3 · Logistic regression with fairness thresholds</h3>
-  <p class="prose">The third model doesn't retrain anything. It takes Vendor A's scores and changes <b>where the cut-off sits for each group</b>. Here is what was added:</p>
+  <h3><span class="dot" style="background:#1baf7a"></span>Model 3 · Logistic regression with fairness thresholds</h3>
+  <p class="prose">Model 3 doesn't retrain anything. It takes Model 1's scores and changes <b>where the cut-off sits for each group</b>. Here is what was added:</p>
   <div class="checks mit">
     <div><b>Fairness constraint: equalized odds</b><span>Fairlearn's <code>ThresholdOptimizer</code> picks cut-offs so every group gets the same true-positive rate <i>and</i> the same false-positive rate. Those are the two rates behind the equalized-odds gate.</span></div>
     <div><b>Objective: keep accuracy as high as possible</b><span>Among all the cut-offs that satisfy the constraint, it picks the ones that lose the least accuracy (<code>objective="accuracy_score"</code>).</span></div>
     <div><b>Groups: intersectional</b><span>Thresholds are set per race × ethnicity × sex × age cell ({{n_mit_groups}} groups). Equalizing one attribute alone just moved the gap onto another. Cells with fewer than 100 training rows are pooled into one group so no threshold is fitted to a handful of people.</span></div>
     <div><b>Randomized thresholds</b><span>Exact equality usually falls between two cut-offs, so each group gets two thresholds and a fixed probability of using each (seeded, so results are reproducible).</span></div>
-    <div><b>Gate limits it must pass</b><span>Demographic parity difference ≤ {{threshold}} and equalized odds difference ≤ {{threshold}} on race, ethnicity, sex and age, the same 8 gates as every model. It is also promoted only if its accuracy is within 5 points of the champion's.</span></div>
+    <div><b>Gate limits it must pass</b><span>Demographic parity difference ≤ {{threshold}} and equalized odds difference ≤ {{threshold}} on race, ethnicity, sex and age, the same 8 gates as every model. It is also promoted only if its accuracy is within 5 points of the baseline's.</span></div>
     <div><b>Protected attributes used only for the cut-off</b><span>Race, ethnicity, sex and age still never enter the score. They only decide which cut-off applies, which is why this approach needs legal review before real use.</span></div>
   </div>
   <div class="card">
-    <div class="head"><div><div class="title">Each group's cut-off on Vendor A's score</div><p class="sub">Dot: the group's average threshold. Grey bar: the two thresholds it is randomized between. Red line: Vendor A's single 0.5 cut-off.</p></div></div>
+    <div class="head"><div><div class="title">Each group's cut-off on Model 1's score</div><p class="sub">Dot: the group's average threshold. Grey bar: the two thresholds it is randomized between. Red line: Model 1's single 0.5 cut-off.</p></div></div>
     <div class="chart" data-fig="mitigation_thresholds"></div>
-    <p class="read">Groups whose denied applicants Vendor A over-approved get a higher bar to clear; groups it was stricter with get a lower one. The aim is to make the error rates match, not the cut-offs.</p>
+    <p class="read">Groups whose denied applicants Model 1 over-approved get a higher bar to clear; groups it was stricter with get a lower one. The aim is to make the error rates match, not the cut-offs.</p>
   </div>
   <div class="card">
     <div class="head"><div><div class="title">The 8 gates, before and after</div><p class="sub">Same test applicants, same limit of {{threshold}}</p></div></div>
     <div class="table-wrap">{{mitigation_table}}</div>
-    <p class="read">Demographic parity was already passing. The thresholds close the equalized-odds gaps that failed Vendor A, at the cost of about 2 points of accuracy. The <a href="#errors">confusion matrices further down</a> show exactly how.</p>
+    <p class="read">Demographic parity was already passing. The thresholds close the equalized-odds gaps that failed Model 1, at the cost of about 2 points of accuracy. The <a href="#errors">confusion matrices further down</a> show exactly how.</p>
   </div>
 </section>
 
 <section id="learning">
   <p class="eyebrow">Supervised learning</p>
   <h2>How the model learns from labeled examples</h2>
-  <p class="prose">Every training application comes with the answer: the lender's real decision. The model guesses, compares its guess with the answer, and adjusts. Here are two real applicants from our test set, scored by Vendor A.</p>
+  <p class="prose">Every training application comes with the answer: the lender's real decision. The model guesses, compares its guess with the answer, and adjusts. Here are two real applicants from our test set, scored by Model 1.</p>
   <div class="card">
     <div class="head">
       <div><div class="title">The training loop, on real HMDA data</div></div>
@@ -672,7 +673,7 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
   <div class="card">
     <div class="head"><div><div class="title">Equalized odds difference</div><p class="sub">Largest gap in true-positive or false-positive rate between two groups</p></div></div>
     <div class="chart" data-fig="gap_equalized_odds_difference"></div>
-    <p class="read">Approval rates look similar across groups, but error rates do not: Vendor A wrongly approves truly-denied applicants far more often for some groups than others. That is what fails the build.</p>
+    <p class="read">Approval rates look similar across groups, but error rates do not: Model 1 wrongly approves truly-denied applicants far more often for some groups than others. That is what fails the build.</p>
   </div>
   <div class="card">
     <div class="head">
@@ -698,7 +699,7 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
     <p class="read">Most denied applicants still score above 0.5, so they get approved. Without a credit score, denials are hard to tell apart, which is why every model approves around 95% while lenders approved 85%.</p>
   </div>
   <div class="card">
-    <div class="head"><div><div class="title">One cut-off, different outcomes</div><p class="sub">Vendor A: share of each race group approved as the cut-off moves</p></div></div>
+    <div class="head"><div><div class="title">One cut-off, different outcomes</div><p class="sub">Model 1: share of each race group approved as the cut-off moves</p></div></div>
     <div class="chart" data-fig="threshold_sweep"></div>
     <p class="read">A single cut-off treats every applicant "the same", yet groups sit at different points on the curve. Tightening the cut-off widens the gap.</p>
   </div>
@@ -728,17 +729,17 @@ footer { border-top: 1px solid var(--border); margin-top: 64px; padding: 24px 16
 </section>
 
 <section id="decision">
-  <p class="eyebrow">Champion vs. challenger</p>
+  <p class="eyebrow">Baseline vs. alternatives</p>
   <h2>How the pipeline picks a model</h2>
-  <p class="prose">The gate runs on all three models, not just the champion. Their results decide two separate things: whether <b>the build</b> passes (the champion's result alone) and which model the pipeline <b>recommends</b> for use.</p>
+  <p class="prose">The gate runs on all three models, not just the baseline. Their results decide two separate things: whether <b>the build</b> passes (the baseline's result alone) and which model the pipeline <b>recommends</b> for use.</p>
   <div class="card">{{decision_flow}}
     <h4 class="cm-step"><span class="num">3</span>The recommendation</h4>
     <div class="decision">
-      <div class="v" style="text-transform:capitalize">{{decision_action}}: {{decision_model}}</div>
+      <div class="v">{{decision_action}}: {{decision_model}}</div>
       <p>{{decision_reason}}</p>
     </div>
   </div>
-  <p class="prose">Two outcomes come out of every run. The <b>build</b> is red whenever the champion fails, because the model in production is breaking a limit right now, even when a fix is ready. The <b>recommendation</b> says what to do about it. The pipeline only recommends: promoting a model means a person changes the champion in <code>ml/fairness_thresholds.yaml</code> and pushes, which re-runs every gate on the new line-up.</p>
+  <p class="prose">Two outcomes come out of every run. The <b>build</b> is red whenever the baseline fails, because the model in use is breaking a limit right now, even when a fix is ready. The <b>recommendation</b> says what to do about it. The pipeline only recommends: promoting a model means a person sets it as the <code>champion</code> (the baseline) in <code>ml/fairness_thresholds.yaml</code> and pushes, which re-runs every gate on the new line-up.</p>
 </section>
 
 <section id="methodology" class="prose">

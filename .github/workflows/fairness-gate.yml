@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       champion:
-        description: "Champion model (blank = value in ml/fairness_thresholds.yaml; vendor_a = ml/model_config.yaml)"
+        description: "Baseline model, 'champion' in code (blank = ml/fairness_thresholds.yaml; vendor_a = Model 1, vendor_b_gbm = Model 2, vendor_a_mitigated = Model 3)"
         type: choice
         default: ""
         options: ["", vendor_a, vendor_b_gbm, vendor_a_mitigated]
@@ -53,7 +53,7 @@ jobs:
       - name: Ingest HMDA
         run: python -m ml.ingest_hmda
 
-      - name: Champion vs challenger + fairness gate
+      - name: Baseline vs alternatives (champion vs challengers) + fairness gate
         id: gate
         # Trains every configured model, gates each, and exits with the champion's result.
         run: python -m ml.compare --dataset hmda ${CHAMPION:+--champion "$CHAMPION"}

@@ -72,16 +72,17 @@ Clean the data (prints how many rows each filter keeps):
 
     .\.venv\Scripts\python -m ml.ingest_hmda
 
-Train all three models, gate each one, and compare champion vs. challenger:
+Train all three models, gate each one, and compare the baseline (Model 1) with the
+two alternatives (Models 2 and 3). In code the baseline is called the "champion":
 
     .\.venv\Scripts\python -m ml.compare --dataset hmda
 
-EXPECTED: with the default champion (vendor_a_logreg) the gate FAILS and the
+EXPECTED: with the default baseline, Model 1 (vendor_a_logreg), the gate FAILS and the
 command ends with exit code 1, printing which metric and group crossed the
 threshold. That failure is the point of the project - it is what blocks the
 build in GitHub Actions.
 
-To see a PASSING build, make the bias-mitigated model the champion:
+To see a PASSING build, make Model 3 (fairness thresholds) the baseline:
 
     .\.venv\Scripts\python -m ml.compare --dataset hmda --champion vendor_a_mitigated
 
@@ -107,7 +108,7 @@ Repository: https://github.com/antoniobaires05/fairness-gate
 
 The workflow (.github\workflows\fairness-gate.yml) runs Steps 3-7 automatically
 on every push: install, verify the data file, tests, ingest, gate, warehouse load,
-results page. The build turns red when the champion model fails a fairness
+results page. The build turns red when the baseline model fails a fairness
 threshold.
 
 To see past runs: open the repo -> "Actions" tab -> click any run. Open the
@@ -116,9 +117,9 @@ To see past runs: open the repo -> "Actions" tab -> click any run. Open the
 To start a run yourself (requires collaborator "Write" access):
   1. Actions tab -> "fairness-gate" in the left list.
   2. Click "Run workflow" (right side).
-  3. Pick a champion and click the green "Run workflow" button:
-       vendor_a            -> build FAILS (biased model blocked)
-       vendor_a_mitigated  -> build PASSES (bias-mitigated model)
+  3. Pick a "champion" (the baseline) and click the green "Run workflow" button:
+       vendor_a            -> Model 1: build FAILS (unfair model blocked)
+       vendor_a_mitigated  -> Model 3: build PASSES (fairness thresholds)
        (blank)             -> uses the champion in ml/fairness_thresholds.yaml
   4. Refresh after a few seconds; the run takes a few minutes.
 
